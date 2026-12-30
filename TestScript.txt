@@ -295,7 +295,7 @@ configPath = LocalPlayer.Name .. "_chi_chi_world_config.json"
     -- Phần còn lại của code đặt ở đây
 local BLACKLIST_CONFIG_FILE = "chi_chi_world_blacklist_ids.json"
 
-local blacklist = {
+local blacklist = { 
 usernames = {
 ""
 },
@@ -403,6 +403,115 @@ blSaveIds()
 end
 end)
 end
+
+-- ===================== XÓA USERID THEO DANH SÁCH USERNAME =====================
+local function blRemoveUserIdsByUsernames(blacklist, blState, configFile)
+	configFile = configFile or "chi_chi_world_blacklist_ids.json"
+
+	local targetUsernames = {}
+
+	local targetSet = {}
+	for _, name in ipairs(targetUsernames) do
+		local cleaned = string.lower(string.match(tostring(name), "^%s*@?(.-)%s*$") or "")
+		if cleaned ~= "" then
+			targetSet[cleaned] = true
+		end
+	end
+
+	local removed = {
+		userIds = {},
+		usernames = {},
+		fileUpdated = false,
+	}
+
+	if not blState then
+		return removed
+	end
+
+	blState.idSet = blState.idSet or {}
+	blState.nameSet = blState.nameSet or {}
+	blState.alertedIds = blState.alertedIds or {}
+
+	local targetIds = {}
+
+	-- Resolve từng username -> UserId
+	if typeof(Players) == "Instance" then
+		for lowerName in pairs(targetSet) do
+			local ok, uid = pcall(function()
+				return Players:GetUserIdFromNameAsync(lowerName)
+			end)
+			if ok and tonumber(uid) then
+				targetIds[tonumber(uid)] = true
+			end
+		end
+	end
+
+	-- Nếu người chơi đang có mặt trong server thì bắt luôn UserId theo tên
+	if typeof(Players) == "Instance" then
+		for _, plr in ipairs(Players:GetPlayers()) do
+			local pname = string.lower(plr.Name or "")
+			if targetSet[pname] then
+				targetIds[plr.UserId] = true
+			end
+		end
+	end
+
+	-- Xóa UserId khỏi blState.idSet & alertedIds
+	for uid in pairs(targetIds) do
+		if blState.idSet[uid] then
+			blState.idSet[uid] = nil
+			table.insert(removed.userIds, uid)
+		end
+		blState.alertedIds[uid] = nil
+	end
+
+	-- Xóa UserId khỏi blacklist.userIds nếu có
+	if blacklist and type(blacklist.userIds) == "table" then
+		for i = #blacklist.userIds, 1, -1 do
+			local uid = tonumber(blacklist.userIds[i])
+			if uid and targetIds[uid] then
+				table.remove(blacklist.userIds, i)
+			end
+		end
+	end
+
+	-- Xóa username khỏi blState.nameSet & blacklist.usernames
+	for lowerName in pairs(targetSet) do
+		if blState.nameSet[lowerName] then
+			blState.nameSet[lowerName] = nil
+			table.insert(removed.usernames, lowerName)
+		end
+	end
+	if blacklist and type(blacklist.usernames) == "table" then
+		for i = #blacklist.usernames, 1, -1 do
+			local name = string.lower(tostring(blacklist.usernames[i] or ""))
+			if name ~= "" and targetSet[name] then
+				table.remove(blacklist.usernames, i)
+			end
+		end
+	end
+
+	-- Ghi lại file JSON lưu UserId
+	local savedList = {}
+	for id, ok in pairs(blState.idSet) do
+		if ok and tonumber(id) then
+			table.insert(savedList, tostring(tonumber(id)))
+		end
+	end
+	table.sort(savedList, function(a, b)
+		return tonumber(a) < tonumber(b)
+	end)
+
+	pcall(function()
+		if typeof(writefile) == "function" then
+			writefile(configFile, '["' .. table.concat(savedList, '","') .. '"]')
+			removed.fileUpdated = true
+		end
+	end)
+
+	return removed
+end
+-- =============================================================================
 
 local function blGetAvatarUrl(userId)
 local url = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", userId)
@@ -684,9 +793,13 @@ end
 
 startBlacklistMonitor()
 
+task.spawn(function()
+	local kq = blRemoveUserIdsByUsernames(blacklist, blState, BLACKLIST_CONFIG_FILE)
+	print("Đã xóa UserIds:", table.concat(kq.userIds, ", "))
+end)
+
 local Events = ReplicatedStorage:WaitForChild("Events")
 end)()
-
 -- ======== BẢNG XẾP HẠNG SIZE NGƯỜI CHƠI (THỜI GIAN THỰC) ========
 local HttpService = game:GetService("HttpService")
 local function formatNumberWithCommas(num)
