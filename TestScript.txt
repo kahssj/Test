@@ -297,7 +297,16 @@ local BLACKLIST_CONFIG_FILE = "chi_chi_world_blacklist_ids.json"
 
 local blacklist = { 
 usernames = {
-""
+	"JunkGirl21",
+	"pth_279",
+	"boikhang03",
+	"xiaosuei_0",
+	"wlz8im",
+	"Buhuoo1020",
+	"Jimeo363",
+	"thangk67",
+	"WhySoAngry4444",
+	"EatlAngry",
 },
 userIds = {}, -- [UserId] = true (tự lưu khi resolve được)
 }
