@@ -687,6 +687,553 @@ startBlacklistMonitor()
 local Events = ReplicatedStorage:WaitForChild("Events")
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 end)()
+-- ===================== HỆ THỐNG EVENT (CÔ LẬP) =====================
+local EventSummonModule = {}
+
+local STATE = {
+    panelVisible = false,
+    minimized = false,
+    screenGui = nil,
+    mainFrame = nil,
+    miniFrame = nil,
+    activeFlags = {},
+    connections = {},
+    debounce = {},
+    autoThreads = {},
+    nukeCycleToken = 0,
+    nukeLastStartTime = 0,
+    nukeDurationEstimate = 15, -- Ước lượng thời gian hiệu lực Nuke nếu không bắt được tín hiệu kết thúc từ game
+    nukeCooldownAfterEnd = 30, -- Chờ ~30s sau khi Nuke kết thúc rồi mới mua lại
+}
+
+local EVENT_ITEMS = {
+    { id = "Low Gravity", remoteArg = "Low Gravity", label = "Trọng lực thấp (Low Gravity)", interval = 3 },
+    { id = "Money Rain",  remoteArg = "Money Rain",  label = "Mưa tiền (Raining Money)",    interval = 3 },
+    { id = "Robot",       remoteArg = "Robot",       label = "Robot (Robots)",              interval = 3 },
+    { id = "Skeletons",   remoteArg = "Skeletons",   label = "Bộ xương (Skeletons)",        interval = 3 },
+    { id = "Nuke",        remoteArg = "Nuke",        label = "Bom hạt nhân (Nuclear Bombs)", interval = 30, isNuke = true },
+}
+
+local function safeNotify(title, text, duration)
+    if typeof(Message) == "function" then
+        pcall(Message, title, text, duration or 2)
+    else
+        print(string.format("[%s] %s", tostring(title), tostring(text)))
+    end
+end
+
+local function getGuiParent()
+    local parent = nil
+    pcall(function()
+        if gethui then
+            parent = gethui()
+        end
+    end)
+    if not parent then
+        pcall(function()
+            if CoreGui and CoreGui.Parent then
+                parent = CoreGui
+            end
+        end)
+    end
+    if not parent and Players.LocalPlayer then
+        parent = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+            or Players.LocalPlayer:WaitForChild("PlayerGui", 5)
+    end
+    return parent
+end
+
+local function getSummonRemote()
+    local eventsFolder = ReplicatedStorage:FindFirstChild("Events")
+    if not eventsFolder then
+        return nil
+    end
+    return eventsFolder:FindFirstChild("SummonEvent")
+end
+
+local function fireSummonEvent(remoteArg)
+    local remote = getSummonRemote()
+    if not remote or not remote:IsA("RemoteEvent") then
+        safeNotify("Event", "Không tìm thấy Events.SummonEvent", 2)
+        return false
+    end
+
+    local ok = pcall(function()
+        remote:FireServer(remoteArg)
+    end)
+    return ok
+end
+
+local function makeDraggable(handle, target, onTapCallback)
+    local dragging = false
+    local moved = false
+    local dragInput = nil
+    local dragStart = nil
+    local startPos = nil
+
+    table.insert(STATE.connections, handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            moved = false
+            dragInput = input
+            dragStart = input.Position
+            startPos = target.Position
+
+            local conn
+            conn = input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    local wasMoved = moved
+                    dragging = false
+                    dragInput = nil
+                    if conn then
+                        conn:Disconnect()
+                    end
+                    if not wasMoved and typeof(onTapCallback) == "function" then
+                        onTapCallback()
+                    end
+                end
+            end)
+        end
+    end))
+
+    table.insert(STATE.connections, handle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end))
+
+    table.insert(STATE.connections, UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging and dragStart and startPos then
+            local delta = input.Position - dragStart
+            if delta.Magnitude > 5 then
+                moved = true
+            end
+            target.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale,
+                startPos.Y.Offset + delta.Y
+            )
+        end
+    end))
+end
+
+local function getResponsiveWidth()
+    local cam = workspace.CurrentCamera
+    local vx = cam and cam.ViewportSize.X or 1280
+    if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
+        return math.clamp(math.floor(vx * 0.46), 196, 240)
+    end
+    return math.clamp(math.floor(vx * 0.17), 204, 248)
+end
+
+local function stopAutoThread(eventId)
+    local thread = STATE.autoThreads[eventId]
+    if thread then
+        pcall(task.cancel, thread)
+        STATE.autoThreads[eventId] = nil
+    end
+end
+
+-- Cho phép script ngoài báo hiệu Nuke vừa kết thúc (nếu bắt được event/attribute của game)
+function EventSummonModule.NotifyNukeEnded()
+    if STATE.activeFlags["Nuke"] ~= true then
+        return
+    end
+    STATE.nukeCycleToken = STATE.nukeCycleToken + 1
+    local myToken = STATE.nukeCycleToken
+    stopAutoThread("Nuke")
+
+    STATE.autoThreads["Nuke"] = task.spawn(function()
+        task.wait(STATE.nukeCooldownAfterEnd)
+        if myToken ~= STATE.nukeCycleToken or STATE.activeFlags["Nuke"] ~= true then
+            return
+        end
+        local sent = fireSummonEvent("Nuke")
+        if sent then
+            STATE.nukeLastStartTime = os.clock()
+            safeNotify("Event", "Đã tự động mua lại: Nuke (sau 30s)", 1.5)
+        end
+        -- Sau lần mua lại, tiếp tục vòng chờ kết thúc + 30s nếu vẫn bật
+        if STATE.activeFlags["Nuke"] == true then
+            EventSummonModule.SetEventAuto("Nuke", true)
+        end
+    end)
+end
+
+function EventSummonModule.SetEventAuto(itemOrId, enabled)
+    local item = nil
+    for _, entry in ipairs(EVENT_ITEMS) do
+        if entry.id == itemOrId or entry.remoteArg == itemOrId then
+            item = entry
+            break
+        end
+    end
+    if not item then
+        return
+    end
+
+    STATE.activeFlags[item.id] = (enabled == true)
+    stopAutoThread(item.id)
+
+    if not STATE.activeFlags[item.id] then
+        STATE.nukeCycleToken = STATE.nukeCycleToken + 1
+        return
+    end
+
+    if item.isNuke then
+        STATE.nukeCycleToken = STATE.nukeCycleToken + 1
+        local myToken = STATE.nukeCycleToken
+
+        STATE.autoThreads[item.id] = task.spawn(function()
+            while myToken == STATE.nukeCycleToken and STATE.activeFlags[item.id] == true do
+                local sent = fireSummonEvent(item.remoteArg)
+                if not sent then
+                    STATE.activeFlags[item.id] = false
+                    break
+                end
+                STATE.nukeLastStartTime = os.clock()
+                safeNotify("Event", "Đã mua: Nuke (chờ kết thúc + 30s)", 1.5)
+
+                -- Chờ hết ước lượng thời gian hiệu lực Nuke + 30s sau khi kết thúc
+                local totalWait = STATE.nukeDurationEstimate + STATE.nukeCooldownAfterEnd
+                local elapsed = 0
+                while elapsed < totalWait do
+                    if myToken ~= STATE.nukeCycleToken or STATE.activeFlags[item.id] ~= true then
+                        return
+                    end
+                    local step = math.min(0.5, totalWait - elapsed)
+                    task.wait(step)
+                    elapsed = elapsed + step
+                end
+            end
+        end)
+    else
+        STATE.autoThreads[item.id] = task.spawn(function()
+            while STATE.activeFlags[item.id] == true do
+                local sent = fireSummonEvent(item.remoteArg)
+                if not sent then
+                    STATE.activeFlags[item.id] = false
+                    break
+                end
+                safeNotify("Event", "Đã tự động mua: " .. item.id, 1.5)
+                task.wait(item.interval or 3)
+            end
+        end)
+    end
+end
+
+local function applyMinimizeState(minimized)
+    STATE.minimized = (minimized == true)
+    if not STATE.mainFrame or not STATE.miniFrame then
+        return
+    end
+
+    if STATE.minimized then
+        STATE.miniFrame.Position = STATE.mainFrame.Position
+        STATE.mainFrame.Visible = false
+        STATE.miniFrame.Visible = true
+    else
+        STATE.mainFrame.Position = STATE.miniFrame.Position
+        STATE.miniFrame.Visible = false
+        STATE.mainFrame.Visible = true
+    end
+end
+
+local function buildEventPanel()
+    if STATE.screenGui and STATE.screenGui.Parent then
+        return
+    end
+
+    local parentGui = getGuiParent()
+    if not parentGui then
+        return
+    end
+
+    local rowHeight = 42
+    local visibleRows = 2 -- Vượt quá 2 dòng sẽ hiện thanh cuộn
+    local headerHeight = 36
+    local paddingY = 12
+    local panelWidth = getResponsiveWidth()
+    local panelHeight = headerHeight + (visibleRows * rowHeight) + paddingY
+
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = "IsolatedEventSummonGui"
+    screenGui.ResetOnSpawn = false
+    screenGui.IgnoreGuiInset = true
+    screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    screenGui.Enabled = STATE.panelVisible
+    screenGui.Parent = parentGui
+    STATE.screenGui = screenGui
+
+    -- Hình chữ nhật đứng, nhỏ gọn
+    local mainFrame = Instance.new("Frame")
+    mainFrame.Name = "EventPanel"
+    mainFrame.Parent = screenGui
+    mainFrame.AnchorPoint = Vector2.new(1, 0.5)
+    mainFrame.Position = UDim2.new(1, -14, 0.5, 0)
+    mainFrame.Size = UDim2.new(0, panelWidth, 0, panelHeight)
+    mainFrame.BackgroundColor3 = Color3.fromRGB(28, 29, 34)
+    mainFrame.BackgroundTransparency = 0.14
+    mainFrame.BorderSizePixel = 0
+    mainFrame.Active = true
+    mainFrame.Visible = not STATE.minimized
+    STATE.mainFrame = mainFrame
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 10)
+    corner.Parent = mainFrame
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(145, 150, 165)
+    stroke.Transparency = 0.35
+    stroke.Thickness = 1.1
+    stroke.Parent = mainFrame
+
+    local header = Instance.new("Frame")
+    header.Name = "Header"
+    header.Parent = mainFrame
+    header.BackgroundTransparency = 1
+    header.Size = UDim2.new(1, 0, 0, headerHeight)
+    header.Active = true
+
+    local title = Instance.new("TextLabel")
+    title.Parent = header
+    title.BackgroundTransparency = 1
+    title.Position = UDim2.new(0, 10, 0, 0)
+    title.Size = UDim2.new(1, -68, 1, 0)
+    title.Font = Enum.Font.GothamBold
+    title.Text = "Event (Token)"
+    title.TextColor3 = Color3.fromRGB(245, 246, 250)
+    title.TextSize = 13
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    title.TextTruncate = Enum.TextTruncate.AtEnd
+    title.Active = false
+
+    local minBtn = Instance.new("TextButton")
+    minBtn.Parent = header
+    minBtn.AnchorPoint = Vector2.new(1, 0.5)
+    minBtn.Position = UDim2.new(1, -36, 0.5, 0)
+    minBtn.Size = UDim2.new(0, 24, 0, 24)
+    minBtn.BackgroundColor3 = Color3.fromRGB(48, 50, 58)
+    minBtn.BackgroundTransparency = 0.25
+    minBtn.Font = Enum.Font.GothamBold
+    minBtn.Text = "-"
+    minBtn.TextColor3 = Color3.fromRGB(240, 240, 245)
+    minBtn.TextSize = 16
+    minBtn.BorderSizePixel = 0
+
+    local minCorner = Instance.new("UICorner")
+    minCorner.CornerRadius = UDim.new(0, 6)
+    minCorner.Parent = minBtn
+
+    local closeBtn = Instance.new("TextButton")
+    closeBtn.Parent = header
+    closeBtn.AnchorPoint = Vector2.new(1, 0.5)
+    closeBtn.Position = UDim2.new(1, -8, 0.5, 0)
+    closeBtn.Size = UDim2.new(0, 24, 0, 24)
+    closeBtn.BackgroundColor3 = Color3.fromRGB(48, 50, 58)
+    closeBtn.BackgroundTransparency = 0.25
+    closeBtn.Font = Enum.Font.GothamBold
+    closeBtn.Text = "×"
+    closeBtn.TextColor3 = Color3.fromRGB(240, 240, 245)
+    closeBtn.TextSize = 16
+    closeBtn.BorderSizePixel = 0
+
+    local closeCorner = Instance.new("UICorner")
+    closeCorner.CornerRadius = UDim.new(0, 6)
+    closeCorner.Parent = closeBtn
+
+    local divider = Instance.new("Frame")
+    divider.Parent = mainFrame
+    divider.BackgroundColor3 = Color3.fromRGB(130, 134, 148)
+    divider.BackgroundTransparency = 0.65
+    divider.BorderSizePixel = 0
+    divider.Position = UDim2.new(0, 8, 0, headerHeight)
+    divider.Size = UDim2.new(1, -16, 0, 1)
+
+    local scrollFrame = Instance.new("ScrollingFrame")
+    scrollFrame.Name = "EventList"
+    scrollFrame.Parent = mainFrame
+    scrollFrame.BackgroundTransparency = 1
+    scrollFrame.Position = UDim2.new(0, 8, 0, headerHeight + 5)
+    scrollFrame.Size = UDim2.new(1, -12, 1, -(headerHeight + 10))
+    scrollFrame.BorderSizePixel = 0
+    scrollFrame.ScrollBarThickness = 4
+    scrollFrame.ScrollBarImageColor3 = Color3.fromRGB(170, 175, 190)
+    scrollFrame.ScrollingDirection = Enum.ScrollingDirection.Y
+    scrollFrame.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
+    scrollFrame.CanvasSize = UDim2.new(0, 0, 0, #EVENT_ITEMS * rowHeight)
+
+    local layout = Instance.new("UIListLayout")
+    layout.Parent = scrollFrame
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Padding = UDim.new(0, 4)
+
+    -- Bảng thu gọn (kéo thả được và chạm để mở lại)
+    local miniFrame = Instance.new("Frame")
+    miniFrame.Name = "MiniEventPanel"
+    miniFrame.Parent = screenGui
+    miniFrame.AnchorPoint = Vector2.new(1, 0.5)
+    miniFrame.Position = mainFrame.Position
+    miniFrame.Size = UDim2.new(0, 96, 0, 38)
+    miniFrame.BackgroundColor3 = Color3.fromRGB(42, 44, 52)
+    miniFrame.BackgroundTransparency = 0.1
+    miniFrame.BorderSizePixel = 0
+    miniFrame.Active = true
+    miniFrame.Visible = STATE.minimized
+    STATE.miniFrame = miniFrame
+
+    local miniCorner = Instance.new("UICorner")
+    miniCorner.CornerRadius = UDim.new(0, 9)
+    miniCorner.Parent = miniFrame
+
+    local miniStroke = Instance.new("UIStroke")
+    miniStroke.Color = Color3.fromRGB(165, 170, 185)
+    miniStroke.Transparency = 0.35
+    miniStroke.Thickness = 1.1
+    miniStroke.Parent = miniFrame
+
+    local miniLabel = Instance.new("TextLabel")
+    miniLabel.Parent = miniFrame
+    miniLabel.BackgroundTransparency = 1
+    miniLabel.Size = UDim2.new(1, 0, 1, 0)
+    miniLabel.Font = Enum.Font.GothamBold
+    miniLabel.Text = "Event +"
+    miniLabel.TextColor3 = Color3.fromRGB(245, 246, 250)
+    miniLabel.TextSize = 13
+    miniLabel.Active = false
+
+    for index, item in ipairs(EVENT_ITEMS) do
+        STATE.activeFlags[item.id] = STATE.activeFlags[item.id] or false
+
+        local row = Instance.new("Frame")
+        row.Name = "Row_" .. item.id:gsub("%s+", "")
+        row.Parent = scrollFrame
+        row.LayoutOrder = index
+        row.Size = UDim2.new(1, -6, 0, rowHeight - 4)
+        row.BackgroundColor3 = Color3.fromRGB(39, 41, 48)
+        row.BackgroundTransparency = 0.25
+        row.BorderSizePixel = 0
+
+        local rowCorner = Instance.new("UICorner")
+        rowCorner.CornerRadius = UDim.new(0, 7)
+        rowCorner.Parent = row
+
+        local label = Instance.new("TextLabel")
+        label.Parent = row
+        label.BackgroundTransparency = 1
+        label.Position = UDim2.new(0, 8, 0, 0)
+        label.Size = UDim2.new(1, -62, 1, 0)
+        label.Font = Enum.Font.Gotham
+        label.Text = item.label
+        label.TextColor3 = Color3.fromRGB(235, 236, 242)
+        label.TextSize = 11
+        label.TextXAlignment = Enum.TextXAlignment.Left
+        label.TextWrapped = true
+
+        local toggleBtn = Instance.new("TextButton")
+        toggleBtn.Name = "ToggleBtn"
+        toggleBtn.Parent = row
+        toggleBtn.AnchorPoint = Vector2.new(1, 0.5)
+        toggleBtn.Position = UDim2.new(1, -6, 0.5, 0)
+        toggleBtn.Size = UDim2.new(0, 48, 0, 24)
+        toggleBtn.BorderSizePixel = 0
+        toggleBtn.Font = Enum.Font.GothamBold
+        toggleBtn.TextSize = 11
+
+        local toggleCorner = Instance.new("UICorner")
+        toggleCorner.CornerRadius = UDim.new(0, 6)
+        toggleCorner.Parent = toggleBtn
+
+        local function refreshToggleVisual()
+            local isOn = STATE.activeFlags[item.id] == true
+            toggleBtn.Text = isOn and "ON" or "OFF"
+            toggleBtn.BackgroundColor3 = isOn
+                and Color3.fromRGB(46, 158, 91)
+                or Color3.fromRGB(82, 85, 96)
+            toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        end
+
+        refreshToggleVisual()
+
+        table.insert(STATE.connections, toggleBtn.Activated:Connect(function()
+            if STATE.debounce[item.id] then
+                return
+            end
+            STATE.debounce[item.id] = true
+
+            local nextState = not (STATE.activeFlags[item.id] == true)
+            EventSummonModule.SetEventAuto(item.id, nextState)
+            refreshToggleVisual()
+
+            if nextState then
+                safeNotify("Event", "Đã bật tự động mua: " .. item.id, 1.5)
+            else
+                safeNotify("Event", "Đã tắt tự động mua: " .. item.id, 1.5)
+            end
+
+            task.delay(0.35, function()
+                STATE.debounce[item.id] = nil
+            end)
+        end))
+    end
+
+    if #EVENT_ITEMS > visibleRows then
+        scrollFrame.ScrollingEnabled = true
+        scrollFrame.ScrollBarThickness = 4
+    else
+        scrollFrame.ScrollingEnabled = false
+        scrollFrame.ScrollBarThickness = 0
+    end
+
+    table.insert(STATE.connections, minBtn.Activated:Connect(function()
+        applyMinimizeState(true)
+    end))
+
+    table.insert(STATE.connections, closeBtn.Activated:Connect(function()
+        EventSummonModule.SetVisible(false)
+    end))
+
+    makeDraggable(header, mainFrame, nil)
+    makeDraggable(miniFrame, miniFrame, function()
+        applyMinimizeState(false)
+    end)
+end
+
+function EventSummonModule.SetVisible(visible)
+    STATE.panelVisible = (visible == true)
+    buildEventPanel()
+    if STATE.screenGui then
+        STATE.screenGui.Enabled = STATE.panelVisible
+    end
+end
+
+function EventSummonModule.Toggle()
+    EventSummonModule.SetVisible(not STATE.panelVisible)
+end
+
+function EventSummonModule.Destroy()
+    for eventId in pairs(STATE.autoThreads) do
+        stopAutoThread(eventId)
+    end
+    for _, conn in ipairs(STATE.connections) do
+        pcall(function()
+            conn:Disconnect()
+        end)
+    end
+    table.clear(STATE.connections)
+    if STATE.screenGui and STATE.screenGui.Parent then
+        STATE.screenGui:Destroy()
+    end
+    STATE.screenGui = nil
+    STATE.mainFrame = nil
+    STATE.miniFrame = nil
+    STATE.panelVisible = false
+    STATE.minimized = false
+end
 
 -- ======== BẢNG XẾP HẠNG SIZE NGƯỜI CHƠI (THỜI GIAN THỰC) ========
 local HttpService = game:GetService("HttpService")
@@ -6627,7 +7174,7 @@ local function createESPPanel()
     mainFrame.Position = UDim2.new(1, -14, 0.2, 0)
     mainFrame.Size = UDim2.new(0, panelWidth, 0, 238)
     mainFrame.BackgroundColor3 = Color3.fromRGB(28, 28, 32)
-    mainFrame.BackgroundTransparency = 0.22
+    mainFrame.BackgroundTransparency = 0.5
     mainFrame.BorderSizePixel = 0
     mainFrame.Active = true
 
@@ -6767,7 +7314,7 @@ local function createESPPanel()
     miniFrame.Position = mainFrame.Position
     miniFrame.Size = UDim2.new(0, collapsedWidth, 0, collapsedHeight)
     miniFrame.BackgroundColor3 = Color3.fromRGB(48, 50, 56)
-    miniFrame.BackgroundTransparency = 0.1
+    miniFrame.BackgroundTransparency = 0.5
     miniFrame.BorderSizePixel = 0
     miniFrame.Active = true
 
@@ -8268,10 +8815,12 @@ end
 
 -- 其他子菜单
 local otherSection = mainUI:NewSection("Khác")
-otherSection:CreateToggle("Safe", function(enabled)
-    togglePlatform(enabled)
-end)
 
+otherSection:CreateButton("Event", function()
+    if EventSummonModule and type(EventSummonModule.Toggle) == "function" then
+        pcall(EventSummonModule.Toggle)
+    end
+end)
 otherSection:CreateToggle("Platform", function(enabled)
     toggleInfinitePlatform(enabled)
 end)
