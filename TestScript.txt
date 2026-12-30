@@ -5809,353 +5809,405 @@ local panelVisible = false
 local espConnections = {}
 local playerInfos = {}
 local selectedPlayers = {} -- [UserId] = true/false
-local pinnedOrder = {} -- [UserId] = số thứ tự ghim lên đầu
+local pinnedOrder = {}     -- [UserId] = số thứ tự ghim lên đầu
 local pinCounter = 0
 local espUI = nil
 
 local HP_BAR_WIDTH_SMALL = 20 -- Chiều dài thanh máu cho nhân vật nhỏ: 20px
 local HP_BAR_WIDTH_LARGE = 40 -- Chiều dài thanh máu cho nhân vật to: 40px
-local HP_BAR_HEIGHT = 5 -- Chiều dày thanh máu: 5px
+local HP_BAR_HEIGHT = 5       -- Chiều dày thanh máu: 5px
 
 local function safeMessage(title, text, duration)
-if typeof(Message) == "function" then
-Message(title, text, duration)
-else
-print(string.format("[%s] %s", tostring(title), tostring(text)))
-end
+    if typeof(Message) == "function" then
+        pcall(Message, title, text, duration)
+    else
+        print(string.format("[%s] %s", tostring(title), tostring(text)))
+    end
 end
 
 local function getESPGuiParent()
-local parent = nil
-pcall(function()
-if gethui then
-parent = gethui()
+    local parent = nil
+    pcall(function()
+        if typeof(gethui) == "function" then
+            parent = gethui()
+        end
+    end)
+    if not parent then
+        pcall(function()
+            if CoreGui and CoreGui.Parent then
+                parent = CoreGui
+            end
+        end)
+    end
+    if not parent and Players.LocalPlayer then
+        parent = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui") or Players.LocalPlayer:WaitForChild("PlayerGui", 5)
+    end
+    return parent
 end
-end)
-if not parent then
-pcall(function()
-if CoreGui and CoreGui.Parent then
-parent = CoreGui
+
+local function getViewportSize()
+    local cam = workspace.CurrentCamera
+    if cam and cam.ViewportSize.X > 0 and cam.ViewportSize.Y > 0 then
+        return cam.ViewportSize
+    end
+    return Vector2.new(1280, 720)
 end
-end)
-end
-if not parent and Players.LocalPlayer then
-parent = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui") or Players.LocalPlayer:WaitForChild("PlayerGui", 5)
-end
-return parent
+
+local function getResponsivePanelMetrics()
+    local vp = getViewportSize()
+    local isTouch = UserInputService.TouchEnabled
+    local isSmall = vp.X <= 920 or vp.Y <= 520
+
+    if isTouch and isSmall then
+        local w = math.clamp(math.floor(vp.X * 0.44), 200, 260)
+        local h = math.clamp(math.floor(vp.Y * 0.58), 176, 230)
+        return {
+            expandedW = w,
+            expandedH = h,
+            collapsedW = 64,
+            collapsedH = 38,
+            headerH = 34,
+            rowH = 38,
+            titleSize = 12,
+            rowSize = 12,
+            isMobile = true,
+        }
+    end
+
+    return {
+        expandedW = 264,
+        expandedH = 216,
+        collapsedW = 72,
+        collapsedH = 36,
+        headerH = 36,
+        rowH = 38,
+        titleSize = 13,
+        rowSize = 13,
+        isMobile = false,
+    }
 end
 
 local function getDynamicHPBarWidth(char)
-if not char then
-return HP_BAR_WIDTH_SMALL
-end
+    if not char then
+        return HP_BAR_WIDTH_SMALL
+    end
 
-local isLarge = false
-local ok, extents = pcall(function()
-return char:GetExtentsSize()
-end)
+    local isLarge = false
+    local ok, extents = pcall(function()
+        return char:GetExtentsSize()
+    end)
 
-if ok and extents then
--- Nhân vật Roblox R6/R15 mặc định cao ~5-6 studs, rộng ~4 studs.
--- Nếu nhân vật lớn hơn mức chuẩn (ví dụ cao > 8 studs hoặc rộng > 6 studs) -> dùng 40px
-if extents.Y > 8 or extents.X > 6 or extents.Z > 6 then
-isLarge = true
-end
-else
-local hrp = char:FindFirstChild("HumanoidRootPart")
-if hrp and hrp:IsA("BasePart") then
-if hrp.Size.Y > 3 or hrp.Size.X > 3 then
-isLarge = true
-end
-end
-end
+    if ok and extents then
+        if extents.Y > 8 or extents.X > 6 or extents.Z > 6 then
+            isLarge = true
+        end
+    else
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if hrp and hrp:IsA("BasePart") then
+            if hrp.Size.Y > 3 or hrp.Size.X > 3 then
+                isLarge = true
+            end
+        end
+    end
 
-return isLarge and HP_BAR_WIDTH_LARGE or HP_BAR_WIDTH_SMALL
+    return isLarge and HP_BAR_WIDTH_LARGE or HP_BAR_WIDTH_SMALL
 end
 
 local function getDisplayHealth(humanoid)
-if not humanoid then return 0, 0 end
-local maxHp = humanoid.MaxHealth > 0 and humanoid.MaxHealth or 100
-local ratio = math.clamp(humanoid.Health / maxHp, 0, 1)
-return math.floor(ratio * 100 + 0.5), ratio
+    if not humanoid then return 0, 0 end
+    local maxHp = humanoid.MaxHealth > 0 and humanoid.MaxHealth or 100
+    local ratio = math.clamp(humanoid.Health / maxHp, 0, 1)
+    return math.floor(ratio * 100 + 0.5), ratio
 end
 
 local function clearCharacterESPArtifacts(char)
-if not char then return end
-local highlight = char:FindFirstChild("ESPSelectHighlight")
-if highlight then
-highlight:Destroy()
-end
-for _, desc in ipairs(char:GetDescendants()) do
-if desc.Name == "ESPSurface" or desc.Name == "ESPNameTag" then
-desc:Destroy()
-end
-end
+    if not char then return end
+    local highlight = char:FindFirstChild("ESPSelectHighlight")
+    if highlight then
+        highlight:Destroy()
+    end
+    for _, desc in ipairs(char:GetDescendants()) do
+        if desc.Name == "ESPSurface" or desc.Name == "ESPNameTag" then
+            desc:Destroy()
+        end
+    end
 end
 
 local function createESPForPlayer(player)
-if not player or player == Players.LocalPlayer then return end
-if not espEnabled or not selectedPlayers[player.UserId] then return end
+    if not player or player == Players.LocalPlayer then return end
+    if not espEnabled or not selectedPlayers[player.UserId] then return end
 
-local char = player.Character
-if not char then return end
+    local char = player.Character
+    if not char then return end
 
-local head = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
-local humanoid = char:FindFirstChildOfClass("Humanoid")
-if not head or not humanoid then return end
+    local head = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
+    local humanoid = char:FindFirstChildOfClass("Humanoid")
+    if not head or not humanoid then return end
 
-local oldInfo = playerInfos[player.UserId]
-if oldInfo and oldInfo.character == char
-and oldInfo.billboardGui and oldInfo.billboardGui.Parent
-and oldInfo.highlight and oldInfo.highlight.Parent then
-return
-end
+    local oldInfo = playerInfos[player.UserId]
+    if oldInfo and oldInfo.character == char
+        and oldInfo.billboardGui and oldInfo.billboardGui.Parent
+        and oldInfo.highlight and oldInfo.highlight.Parent then
+        return
+    end
 
-if oldInfo then
-if oldInfo.billboardGui and oldInfo.billboardGui.Parent then
-oldInfo.billboardGui:Destroy()
-end
-if oldInfo.highlight and oldInfo.highlight.Parent then
-oldInfo.highlight:Destroy()
-end
-clearCharacterESPArtifacts(oldInfo.character)
-end
-clearCharacterESPArtifacts(char)
+    if oldInfo then
+        if oldInfo.billboardGui and oldInfo.billboardGui.Parent then
+            oldInfo.billboardGui:Destroy()
+        end
+        if oldInfo.highlight and oldInfo.highlight.Parent then
+            oldInfo.highlight:Destroy()
+        end
+        clearCharacterESPArtifacts(oldInfo.character)
+    end
+    clearCharacterESPArtifacts(char)
 
-local highlight = Instance.new("Highlight")
-highlight.Name = "ESPSelectHighlight"
-highlight.Adornee = char
-highlight.FillColor = Color3.fromRGB(255, 255, 255)
-highlight.FillTransparency = 0.72
-highlight.OutlineColor = Color3.fromRGB(255, 0, 0)
-highlight.OutlineTransparency = 0
-highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-highlight.Parent = char
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "ESPSelectHighlight"
+    highlight.Adornee = char
+    highlight.FillColor = Color3.fromRGB(255, 255, 255)
+    highlight.FillTransparency = 0.72
+    highlight.OutlineColor = Color3.fromRGB(255, 0, 0)
+    highlight.OutlineTransparency = 0
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Parent = char
 
-local initialBarWidth = getDynamicHPBarWidth(char)
-local textWidthPx = 36
-local containerWidth = initialBarWidth + 6 + textWidthPx
+    local initialBarWidth = getDynamicHPBarWidth(char)
+    local textWidthPx = 36
+    local containerWidth = initialBarWidth + 6 + textWidthPx
 
-local billboardGui = Instance.new("BillboardGui")
-billboardGui.Name = "ESPNameTag"
-billboardGui.Parent = head
-billboardGui.Adornee = head
-billboardGui.Size = UDim2.new(0, 180, 0, 54)
-billboardGui.StudsOffset = Vector3.new(0, 3.2, 0)
-billboardGui.AlwaysOnTop = true
+    local billboardGui = Instance.new("BillboardGui")
+    billboardGui.Name = "ESPNameTag"
+    billboardGui.Parent = head
+    billboardGui.Adornee = head
+    billboardGui.Size = UDim2.new(0, 180, 0, 54)
+    billboardGui.StudsOffset = Vector3.new(0, 3.2, 0)
+    billboardGui.AlwaysOnTop = true
 
-local nameLabel = Instance.new("TextLabel")
-nameLabel.Parent = billboardGui
-nameLabel.BackgroundTransparency = 1
-nameLabel.Position = UDim2.new(0, 0, 0, 0)
-nameLabel.Size = UDim2.new(1, 0, 0, 17)
-nameLabel.Font = Enum.Font.SourceSansBold
-nameLabel.Text = player.Name
-nameLabel.TextColor3 = Color3.new(1, 0, 0)
-nameLabel.TextSize = 14
-nameLabel.TextXAlignment = Enum.TextXAlignment.Center
+    local nameLabel = Instance.new("TextLabel")
+    nameLabel.Parent = billboardGui
+    nameLabel.BackgroundTransparency = 1
+    nameLabel.Position = UDim2.new(0, 0, 0, 0)
+    nameLabel.Size = UDim2.new(1, 0, 0, 17)
+    nameLabel.Font = Enum.Font.SourceSansBold
+    nameLabel.Text = player.Name
+    nameLabel.TextColor3 = Color3.new(1, 0, 0)
+    nameLabel.TextSize = 14
+    nameLabel.TextXAlignment = Enum.TextXAlignment.Center
 
-local displayNameLabel = Instance.new("TextLabel")
-displayNameLabel.Parent = billboardGui
-displayNameLabel.BackgroundTransparency = 1
-displayNameLabel.Position = UDim2.new(0, 0, 0, 16)
-displayNameLabel.Size = UDim2.new(1, 0, 0, 15)
-displayNameLabel.Font = Enum.Font.SourceSans
-displayNameLabel.Text = player.DisplayName
-displayNameLabel.TextColor3 = Color3.new(1, 1, 1)
-displayNameLabel.TextSize = 12
-displayNameLabel.TextXAlignment = Enum.TextXAlignment.Center
+    local displayNameLabel = Instance.new("TextLabel")
+    displayNameLabel.Parent = billboardGui
+    displayNameLabel.BackgroundTransparency = 1
+    displayNameLabel.Position = UDim2.new(0, 0, 0, 16)
+    displayNameLabel.Size = UDim2.new(1, 0, 0, 15)
+    displayNameLabel.Font = Enum.Font.SourceSans
+    displayNameLabel.Text = player.DisplayName
+    displayNameLabel.TextColor3 = Color3.new(1, 1, 1)
+    displayNameLabel.TextSize = 12
+    displayNameLabel.TextXAlignment = Enum.TextXAlignment.Center
 
-local hpContainer = Instance.new("Frame")
-hpContainer.Name = "HPContainer"
-hpContainer.Parent = billboardGui
-hpContainer.BackgroundTransparency = 1
-hpContainer.AnchorPoint = Vector2.new(0.5, 0)
-hpContainer.Position = UDim2.new(0.5, 0, 0, 34)
-hpContainer.Size = UDim2.new(0, containerWidth, 0, 14)
+    local hpContainer = Instance.new("Frame")
+    hpContainer.Name = "HPContainer"
+    hpContainer.Parent = billboardGui
+    hpContainer.BackgroundTransparency = 1
+    hpContainer.AnchorPoint = Vector2.new(0.5, 0)
+    hpContainer.Position = UDim2.new(0.5, 0, 0, 34)
+    hpContainer.Size = UDim2.new(0, containerWidth, 0, 14)
 
-local hpBarFrame = Instance.new("Frame")
-hpBarFrame.Name = "HPBarFrame"
-hpBarFrame.Parent = hpContainer
-hpBarFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
-hpBarFrame.BackgroundTransparency = 0.25
-hpBarFrame.AnchorPoint = Vector2.new(0, 0.5)
-hpBarFrame.Position = UDim2.new(0, 0, 0.5, 0)
-hpBarFrame.Size = UDim2.new(0, initialBarWidth, 0, HP_BAR_HEIGHT)
-hpBarFrame.BorderSizePixel = 0
+    local hpBarFrame = Instance.new("Frame")
+    hpBarFrame.Name = "HPBarFrame"
+    hpBarFrame.Parent = hpContainer
+    hpBarFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+    hpBarFrame.BackgroundTransparency = 0.25
+    hpBarFrame.AnchorPoint = Vector2.new(0, 0.5)
+    hpBarFrame.Position = UDim2.new(0, 0, 0.5, 0)
+    hpBarFrame.Size = UDim2.new(0, initialBarWidth, 0, HP_BAR_HEIGHT)
+    hpBarFrame.BorderSizePixel = 0
 
-local hpBarCorner = Instance.new("UICorner")
-hpBarCorner.CornerRadius = UDim.new(0, 2)
-hpBarCorner.Parent = hpBarFrame
+    local hpBarCorner = Instance.new("UICorner")
+    hpBarCorner.CornerRadius = UDim.new(0, 2)
+    hpBarCorner.Parent = hpBarFrame
 
-local hpStroke = Instance.new("UIStroke")
-hpStroke.Parent = hpBarFrame
-hpStroke.Color = Color3.fromRGB(255, 0, 0)
-hpStroke.Thickness = 1.1
-hpStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    local hpStroke = Instance.new("UIStroke")
+    hpStroke.Parent = hpBarFrame
+    hpStroke.Color = Color3.fromRGB(255, 0, 0)
+    hpStroke.Thickness = 1.1
+    hpStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 
-local hpFill = Instance.new("Frame")
-hpFill.Name = "HPFill"
-hpFill.Parent = hpBarFrame
-hpFill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-hpFill.BorderSizePixel = 0
-hpFill.Size = UDim2.new(1, 0, 1, 0)
+    local hpFill = Instance.new("Frame")
+    hpFill.Name = "HPFill"
+    hpFill.Parent = hpBarFrame
+    hpFill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    hpFill.BorderSizePixel = 0
+    hpFill.Size = UDim2.new(1, 0, 1, 0)
 
-local hpFillCorner = Instance.new("UICorner")
-hpFillCorner.CornerRadius = UDim.new(0, 2)
-hpFillCorner.Parent = hpFill
+    local hpFillCorner = Instance.new("UICorner")
+    hpFillCorner.CornerRadius = UDim.new(0, 2)
+    hpFillCorner.Parent = hpFill
 
-local hpTextLabel = Instance.new("TextLabel")
-hpTextLabel.Name = "HPText"
-hpTextLabel.Parent = hpContainer
-hpTextLabel.BackgroundTransparency = 1
-hpTextLabel.Position = UDim2.new(0, initialBarWidth + 6, 0, 0)
-hpTextLabel.Size = UDim2.new(0, textWidthPx, 1, 0)
-hpTextLabel.Font = Enum.Font.SourceSansBold
-hpTextLabel.Text = "100"
-hpTextLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-hpTextLabel.TextSize = 12
-hpTextLabel.TextXAlignment = Enum.TextXAlignment.Left
+    local hpTextLabel = Instance.new("TextLabel")
+    hpTextLabel.Name = "HPText"
+    hpTextLabel.Parent = hpContainer
+    hpTextLabel.BackgroundTransparency = 1
+    hpTextLabel.Position = UDim2.new(0, initialBarWidth + 6, 0, 0)
+    hpTextLabel.Size = UDim2.new(0, textWidthPx, 1, 0)
+    hpTextLabel.Font = Enum.Font.SourceSansBold
+    hpTextLabel.Text = "100"
+    hpTextLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    hpTextLabel.TextSize = 12
+    hpTextLabel.TextXAlignment = Enum.TextXAlignment.Left
 
-playerInfos[player.UserId] = {
-character = char,
-billboardGui = billboardGui,
-highlight = highlight,
-hpContainer = hpContainer,
-hpBarFrame = hpBarFrame,
-hpFill = hpFill,
-hpTextLabel = hpTextLabel,
-}
+    playerInfos[player.UserId] = {
+        character = char,
+        billboardGui = billboardGui,
+        highlight = highlight,
+        hpContainer = hpContainer,
+        hpBarFrame = hpBarFrame,
+        hpFill = hpFill,
+        hpTextLabel = hpTextLabel,
+    }
 end
 
 local function cleanupESPForPlayer(player)
-if not player then return end
-local info = playerInfos[player.UserId]
-if not info then
-if player.Character then
-clearCharacterESPArtifacts(player.Character)
-end
-return
-end
-if info.billboardGui and info.billboardGui.Parent then
-info.billboardGui:Destroy()
-end
-if info.highlight and info.highlight.Parent then
-info.highlight:Destroy()
-end
-clearCharacterESPArtifacts(info.character)
-playerInfos[player.UserId] = nil
+    if not player then return end
+    local info = playerInfos[player.UserId]
+    if not info then
+        if player.Character then
+            clearCharacterESPArtifacts(player.Character)
+        end
+        return
+    end
+    if info.billboardGui and info.billboardGui.Parent then
+        info.billboardGui:Destroy()
+    end
+    if info.highlight and info.highlight.Parent then
+        info.highlight:Destroy()
+    end
+    clearCharacterESPArtifacts(info.character)
+    playerInfos[player.UserId] = nil
 end
 
 local function syncPlayerHealthVisual(player, info)
-if not player or not info or not info.character then return end
-local humanoid = info.character:FindFirstChildOfClass("Humanoid")
-if not humanoid then return end
+    if not player or not info or not info.character then return end
+    local humanoid = info.character:FindFirstChildOfClass("Humanoid")
+    if not humanoid then return end
 
-local hp100, ratio = getDisplayHealth(humanoid)
-local barWidthPx = getDynamicHPBarWidth(info.character)
-local textWidthPx = 36
+    local hp100, ratio = getDisplayHealth(humanoid)
+    local barWidthPx = getDynamicHPBarWidth(info.character)
+    local textWidthPx = 36
 
-if info.hpBarFrame then
-info.hpBarFrame.Size = UDim2.new(0, barWidthPx, 0, HP_BAR_HEIGHT)
-end
-if info.hpFill then
-info.hpFill.Size = UDim2.new(ratio, 0, 1, 0)
-end
-if info.hpTextLabel then
-info.hpTextLabel.Position = UDim2.new(0, barWidthPx + 6, 0, 0)
-info.hpTextLabel.Size = UDim2.new(0, textWidthPx, 1, 0)
-info.hpTextLabel.Text = tostring(hp100)
-end
-if info.hpContainer then
-info.hpContainer.Size = UDim2.new(0, barWidthPx + 6 + textWidthPx, 0, 14)
-end
-if info.billboardGui then
-info.billboardGui.Size = UDim2.new(0, 180, 0, 54)
-end
+    if info.hpBarFrame then
+        info.hpBarFrame.Size = UDim2.new(0, barWidthPx, 0, HP_BAR_HEIGHT)
+    end
+    if info.hpFill then
+        info.hpFill.Size = UDim2.new(ratio, 0, 1, 0)
+    end
+    if info.hpTextLabel then
+        info.hpTextLabel.Position = UDim2.new(0, barWidthPx + 6, 0, 0)
+        info.hpTextLabel.Size = UDim2.new(0, textWidthPx, 1, 0)
+        info.hpTextLabel.Text = tostring(hp100)
+    end
+    if info.hpContainer then
+        info.hpContainer.Size = UDim2.new(0, barWidthPx + 6 + textWidthPx, 0, 14)
+    end
+    if info.billboardGui then
+        info.billboardGui.Size = UDim2.new(0, 180, 0, 54)
+    end
 end
 
 local function hasAnySelectedPlayer()
-for _, p in ipairs(Players:GetPlayers()) do
-if p ~= Players.LocalPlayer and selectedPlayers[p.UserId] == true then
-return true
-end
-end
-return false
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= Players.LocalPlayer and selectedPlayers[p.UserId] == true then
+            return true
+        end
+    end
+    return false
 end
 
 local function updateESP()
-if not espEnabled then return end
-for _, player in ipairs(Players:GetPlayers()) do
-if player ~= Players.LocalPlayer then
-local isSelected = selectedPlayers[player.UserId] == true
-local char = player.Character
-local hasAnchorPart = char and (char:FindFirstChild("Head") ~= nil or char:FindFirstChild("HumanoidRootPart") ~= nil)
-if isSelected and hasAnchorPart then
-if not playerInfos[player.UserId] or playerInfos[player.UserId].character ~= char then
-createESPForPlayer(player)
-end
-local info = playerInfos[player.UserId]
-if info then
-syncPlayerHealthVisual(player, info)
-end
-else
-cleanupESPForPlayer(player)
-end
-end
-end
+    if not espEnabled then return end
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= Players.LocalPlayer then
+            local isSelected = selectedPlayers[player.UserId] == true
+            local char = player.Character
+            local hasAnchorPart = char and (char:FindFirstChild("Head") ~= nil or char:FindFirstChild("HumanoidRootPart") ~= nil)
+            if isSelected and hasAnchorPart then
+                if not playerInfos[player.UserId] or playerInfos[player.UserId].character ~= char then
+                    createESPForPlayer(player)
+                end
+                local info = playerInfos[player.UserId]
+                if info then
+                    syncPlayerHealthVisual(player, info)
+                end
+            else
+                cleanupESPForPlayer(player)
+            end
+        end
+    end
 end
 
-local function makeDraggable(dragHandle, targetFrame, onClickCallback)
-local dragging = false
-local moved = false
-local dragInput = nil
-local dragStart = nil
-local startPos = nil
+local function clampFrameIntoViewport(frame, pos)
+    local vp = getViewportSize()
+    local w = frame.Size.X.Offset > 0 and frame.Size.X.Offset or frame.AbsoluteSize.X
+    local h = frame.Size.Y.Offset > 0 and frame.Size.Y.Offset or frame.AbsoluteSize.Y
 
-dragHandle.InputBegan:Connect(function(input)
-if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-dragging = true
-moved = false
-dragInput = input
-dragStart = input.Position
-startPos = targetFrame.Position
+    local absX = pos.X.Scale * vp.X + pos.X.Offset
+    local absY = pos.Y.Scale * vp.Y + pos.Y.Offset
 
-local conn
-conn = input.Changed:Connect(function()
-if input.UserInputState == Enum.UserInputState.End then
-conn:Disconnect()
-local wasMoved = moved
-dragging = false
-dragInput = nil
-if not wasMoved and typeof(onClickCallback) == "function" then
-onClickCallback()
-end
-end
-end)
-end
-end)
+    local minX = 4
+    local maxX = math.max(minX, vp.X - w - 4)
+    local minY = 4
+    local maxY = math.max(minY, vp.Y - h - 4)
 
-dragHandle.InputChanged:Connect(function(input)
-if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-dragInput = input
+    return UDim2.new(0, math.clamp(absX, minX, maxX), 0, math.clamp(absY, minY, maxY))
 end
-end)
 
-UserInputService.InputChanged:Connect(function(input)
-if input == dragInput and dragging and dragStart and startPos then
-local delta = input.Position - dragStart
-if delta.Magnitude > 4 then
-moved = true
-end
-targetFrame.Position = UDim2.new(
-startPos.X.Scale,
-startPos.X.Offset + delta.X,
-startPos.Y.Scale,
-startPos.Y.Offset + delta.Y
-)
-end
-end)
+-- Kéo thả ổn định bằng Input.Changed (không phụ thuộc InputChanged toàn cục của executor)
+local function attachDrag(handle, target, onTap)
+    local activeInput = nil
+    local startPos = nil
+    local frameStart = nil
+    local dragged = false
+    local threshold = UserInputService.TouchEnabled and 10 or 4
+
+    handle.InputBegan:Connect(function(input)
+        if activeInput then return end
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            activeInput = input
+            startPos = input.Position
+            frameStart = clampFrameIntoViewport(target, target.Position)
+            target.Position = frameStart
+            dragged = false
+
+            local changedConn
+            changedConn = input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.Change and activeInput == input then
+                    local delta = input.Position - startPos
+                    if delta.Magnitude > threshold then
+                        dragged = true
+                    end
+                    if dragged then
+                        target.Position = clampFrameIntoViewport(target, UDim2.new(
+                            0, frameStart.X.Offset + delta.X,
+                            0, frameStart.Y.Offset + delta.Y
+                        ))
+                    end
+                elseif input.UserInputState == Enum.UserInputState.End or input.UserInputState == Enum.UserInputState.Cancel then
+                    if changedConn then
+                        changedConn:Disconnect()
+                    end
+                    local wasTap = (activeInput == input) and (not dragged)
+                    activeInput = nil
+                    startPos = nil
+                    frameStart = nil
+                    dragged = false
+                    if wasTap and typeof(onTap) == "function" then
+                        onTap()
+                    end
+                end
+            end)
+        end
+    end)
 end
 
 local refreshPlayerListUI
@@ -6163,493 +6215,501 @@ local startESPLoop
 local stopESPLoop
 
 local function getTargetPlayersSorted()
-local list = {}
-for _, p in ipairs(Players:GetPlayers()) do
-if p ~= Players.LocalPlayer then
-table.insert(list, p)
-end
-end
+    local list = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= Players.LocalPlayer then
+            table.insert(list, p)
+        end
+    end
 
--- Người chơi được tích chọn trong ô vuông sẽ được ghim lên đầu bảng
-table.sort(list, function(a, b)
-local selA = selectedPlayers[a.UserId] == true
-local selB = selectedPlayers[b.UserId] == true
-if selA ~= selB then
-return selA
-end
-if selA and selB then
-local orderA = pinnedOrder[a.UserId] or math.huge
-local orderB = pinnedOrder[b.UserId] or math.huge
-if orderA ~= orderB then
-return orderA < orderB
-end
-end
-return string.lower(a.Name) < string.lower(b.Name)
-end)
-return list
+    table.sort(list, function(a, b)
+        local selA = selectedPlayers[a.UserId] == true
+        local selB = selectedPlayers[b.UserId] == true
+        if selA ~= selB then
+            return selA
+        end
+        if selA and selB then
+            local orderA = pinnedOrder[a.UserId] or math.huge
+            local orderB = pinnedOrder[b.UserId] or math.huge
+            if orderA ~= orderB then
+                return orderA < orderB
+            end
+        end
+        return string.lower(a.Name) < string.lower(b.Name)
+    end)
+    return list
 end
 
 local function createESPPanel()
-if espUI and espUI.Parent then
-espUI.Enabled = panelVisible
-if refreshPlayerListUI then
-refreshPlayerListUI()
-end
-return
-end
+    if espUI and espUI.Parent then
+        espUI.Enabled = panelVisible
+        if refreshPlayerListUI then
+            refreshPlayerListUI()
+        end
+        return
+    end
 
-local parentGui = getESPGuiParent()
-if not parentGui then return end
+    local parentGui = getESPGuiParent()
+    if not parentGui then return end
 
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "ESPControlGui"
-screenGui.ResetOnSpawn = false
-screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-screenGui.Enabled = panelVisible
-screenGui.Parent = parentGui
-espUI = screenGui
+    local metrics = getResponsivePanelMetrics()
+    local vp = getViewportSize()
 
-local isMinimized = false
-local expandedWidth = 264
-local expandedHeight = 206
-local collapsedWidth = 88
-local collapsedHeight = 38
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = "ESPControlGui"
+    screenGui.ResetOnSpawn = false
+    screenGui.IgnoreGuiInset = true
+    screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    screenGui.Enabled = panelVisible
+    screenGui.Parent = parentGui
+    espUI = screenGui
 
--- Bảng ESP mở rộng
-local mainFrame = Instance.new("Frame")
-mainFrame.Name = "ESPPanel"
-mainFrame.Parent = screenGui
-mainFrame.AnchorPoint = Vector2.new(1, 0)
-mainFrame.Position = UDim2.new(1, -20, 0.24, 0)
-mainFrame.Size = UDim2.new(0.15, 0, 0.3, 0)
-mainFrame.BackgroundColor3 = Color3.fromRGB(36, 36, 38)
-mainFrame.BackgroundTransparency = 0,9
-mainFrame.BorderSizePixel = 0
-mainFrame.Active = true
+    local initX = math.max(8, vp.X - metrics.expandedW - 14)
+    local initY = metrics.isMobile and 56 or 120
 
-local panelCorner = Instance.new("UICorner")
-panelCorner.CornerRadius = UDim.new(0, 12)
-panelCorner.Parent = mainFrame
+    local mainFrame = Instance.new("Frame")
+    mainFrame.Name = "ESPPanel"
+    mainFrame.Parent = screenGui
+    mainFrame.AnchorPoint = Vector2.new(0, 0)
+    mainFrame.Position = UDim2.new(0, initX, 0, initY)
+    mainFrame.Size = UDim2.new(0, metrics.expandedW, 0, metrics.expandedH)
+    mainFrame.BackgroundColor3 = Color3.fromRGB(36, 36, 38)
+    mainFrame.BackgroundTransparency = 0.12
+    mainFrame.BorderSizePixel = 0
+    mainFrame.Active = true
 
-local panelStroke = Instance.new("UIStroke")
-panelStroke.Color = Color3.fromRGB(115, 115, 120)
-panelStroke.Transparency = 0.55
-panelStroke.Thickness = 1.2
-panelStroke.Parent = mainFrame
+    local panelCorner = Instance.new("UICorner")
+    panelCorner.CornerRadius = UDim.new(0, 12)
+    panelCorner.Parent = mainFrame
 
-local header = Instance.new("Frame")
-header.Name = "Header"
-header.Parent = mainFrame
-header.BackgroundTransparency = 1
-header.Size = UDim2.new(1, 0, 0, 36)
-header.Active = true
+    local panelStroke = Instance.new("UIStroke")
+    panelStroke.Color = Color3.fromRGB(115, 115, 120)
+    panelStroke.Transparency = 0.55
+    panelStroke.Thickness = 1.2
+    panelStroke.Parent = mainFrame
 
-local titleLabel = Instance.new("TextLabel")
-titleLabel.Name = "Title"
-titleLabel.Parent = header
-titleLabel.BackgroundTransparency = 1
-titleLabel.Position = UDim2.new(0, 12, 0, 0)
-titleLabel.Size = UDim2.new(1, -44, 1, 0)
-titleLabel.Font = Enum.Font.GothamBold
-titleLabel.Text = "ESP - Chọn Người Chơi"
-titleLabel.TextColor3 = Color3.fromRGB(245, 245, 248)
-titleLabel.TextSize = 13
-titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-titleLabel.TextTruncate = Enum.TextTruncate.AtEnd
+    local header = Instance.new("Frame")
+    header.Name = "Header"
+    header.Parent = mainFrame
+    header.BackgroundTransparency = 1
+    header.Size = UDim2.new(1, 0, 0, metrics.headerH)
+    header.Active = true
 
-local minimizeBtn = Instance.new("TextButton")
-minimizeBtn.Name = "MinimizeBtn"
-minimizeBtn.Parent = header
-minimizeBtn.AnchorPoint = Vector2.new(1, 0.5)
-minimizeBtn.Position = UDim2.new(1, -8, 0.5, 0)
-minimizeBtn.Size = UDim2.new(0, 24, 0, 24)
-minimizeBtn.BackgroundTransparency = 1
-minimizeBtn.Font = Enum.Font.GothamBold
-minimizeBtn.Text = "-"
-minimizeBtn.TextColor3 = Color3.fromRGB(240, 240, 245)
-minimizeBtn.TextSize = 16
-minimizeBtn.BorderSizePixel = 0
+    local titleLabel = Instance.new("TextLabel")
+    titleLabel.Name = "Title"
+    titleLabel.Parent = header
+    titleLabel.BackgroundTransparency = 1
+    titleLabel.Position = UDim2.new(0, 12, 0, 0)
+    titleLabel.Size = UDim2.new(1, -48, 1, 0)
+    titleLabel.Font = Enum.Font.GothamBold
+    titleLabel.Text = "ESP - Chọn Người Chơi"
+    titleLabel.TextColor3 = Color3.fromRGB(245, 245, 248)
+    titleLabel.TextSize = metrics.titleSize
+    titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+    titleLabel.TextTruncate = Enum.TextTruncate.AtEnd
 
-local headerDivider = Instance.new("Frame")
-headerDivider.Name = "HeaderDivider"
-headerDivider.Parent = mainFrame
-headerDivider.BackgroundColor3 = Color3.fromRGB(120, 120, 126)
-headerDivider.BackgroundTransparency = 0.65
-headerDivider.BorderSizePixel = 0
-headerDivider.Position = UDim2.new(0, 10, 0, 36)
-headerDivider.Size = UDim2.new(1, -20, 0, 1)
+    local minimizeBtn = Instance.new("TextButton")
+    minimizeBtn.Name = "MinimizeBtn"
+    minimizeBtn.Parent = header
+    minimizeBtn.AnchorPoint = Vector2.new(1, 0.5)
+    minimizeBtn.Position = UDim2.new(1, -6, 0.5, 0)
+    minimizeBtn.Size = UDim2.new(0, 34, 0, 30)
+    minimizeBtn.BackgroundTransparency = 1
+    minimizeBtn.Font = Enum.Font.GothamBold
+    minimizeBtn.Text = "−"
+    minimizeBtn.TextColor3 = Color3.fromRGB(240, 240, 245)
+    minimizeBtn.TextSize = 20
+    minimizeBtn.BorderSizePixel = 0
+    minimizeBtn.ZIndex = 4
 
-local allRow = Instance.new("Frame")
-allRow.Name = "AllRow"
-allRow.Parent = mainFrame
-allRow.BackgroundTransparency = 1
-allRow.Position = UDim2.new(0, 10, 0, 38)
-allRow.Size = UDim2.new(1, -20, 0, 38)
-allRow.BorderSizePixel = 0
+    local headerDivider = Instance.new("Frame")
+    headerDivider.Name = "HeaderDivider"
+    headerDivider.Parent = mainFrame
+    headerDivider.BackgroundColor3 = Color3.fromRGB(120, 120, 126)
+    headerDivider.BackgroundTransparency = 0.65
+    headerDivider.BorderSizePixel = 0
+    headerDivider.Position = UDim2.new(0, 10, 0, metrics.headerH)
+    headerDivider.Size = UDim2.new(1, -20, 0, 1)
 
-local allCheckBox = Instance.new("TextButton")
-allCheckBox.Name = "AllCheck"
-allCheckBox.Parent = allRow
-allCheckBox.AnchorPoint = Vector2.new(0, 0.5)
-allCheckBox.Position = UDim2.new(0, 4, 0.5, 0)
-allCheckBox.Size = UDim2.new(0, 20, 0, 20)
-allCheckBox.BackgroundColor3 = Color3.fromRGB(48, 48, 52)
-allCheckBox.BackgroundTransparency = 0.35
-allCheckBox.Font = Enum.Font.GothamBold
-allCheckBox.Text = ""
-allCheckBox.TextColor3 = Color3.fromRGB(255, 90, 90)
-allCheckBox.TextSize = 13
-allCheckBox.BorderSizePixel = 0
+    local allRow = Instance.new("Frame")
+    allRow.Name = "AllRow"
+    allRow.Parent = mainFrame
+    allRow.BackgroundTransparency = 1
+    allRow.Position = UDim2.new(0, 10, 0, metrics.headerH + 2)
+    allRow.Size = UDim2.new(1, -20, 0, metrics.rowH)
+    allRow.BorderSizePixel = 0
 
-local allCheckCorner = Instance.new("UICorner")
-allCheckCorner.CornerRadius = UDim.new(0, 6)
-allCheckCorner.Parent = allCheckBox
+    local allCheckBox = Instance.new("TextButton")
+    allCheckBox.Name = "AllCheck"
+    allCheckBox.Parent = allRow
+    allCheckBox.AnchorPoint = Vector2.new(0, 0.5)
+    allCheckBox.Position = UDim2.new(0, 4, 0.5, 0)
+    allCheckBox.Size = UDim2.new(0, 22, 0, 22)
+    allCheckBox.BackgroundColor3 = Color3.fromRGB(48, 48, 52)
+    allCheckBox.BackgroundTransparency = 0.35
+    allCheckBox.Font = Enum.Font.GothamBold
+    allCheckBox.Text = ""
+    allCheckBox.TextColor3 = Color3.fromRGB(255, 90, 90)
+    allCheckBox.TextSize = 14
+    allCheckBox.BorderSizePixel = 0
 
-local allCheckStroke = Instance.new("UIStroke")
-allCheckStroke.Color = Color3.fromRGB(150, 150, 156)
-allCheckStroke.Transparency = 0.35
-allCheckStroke.Thickness = 1.2
-allCheckStroke.Parent = allCheckBox
+    local allCheckCorner = Instance.new("UICorner")
+    allCheckCorner.CornerRadius = UDim.new(0, 6)
+    allCheckCorner.Parent = allCheckBox
 
-local allLabel = Instance.new("TextButton")
-allLabel.Name = "AllLabel"
-allLabel.Parent = allRow
-allLabel.BackgroundTransparency = 1
-allLabel.Position = UDim2.new(0, 32, 0, 0)
-allLabel.Size = UDim2.new(1, -34, 1, 0)
-allLabel.Font = Enum.Font.Gotham
-allLabel.Text = "All (Tất cả người chơi)"
-allLabel.TextColor3 = Color3.fromRGB(225, 225, 230)
-allLabel.TextSize = 13
-allLabel.TextXAlignment = Enum.TextXAlignment.Left
-allLabel.TextTruncate = Enum.TextTruncate.AtEnd
+    local allCheckStroke = Instance.new("UIStroke")
+    allCheckStroke.Color = Color3.fromRGB(150, 150, 156)
+    allCheckStroke.Transparency = 0.35
+    allCheckStroke.Thickness = 1.2
+    allCheckStroke.Parent = allCheckBox
 
-local allDivider = Instance.new("Frame")
-allDivider.Name = "AllDivider"
-allDivider.Parent = mainFrame
-allDivider.BackgroundColor3 = Color3.fromRGB(120, 120, 126)
-allDivider.BackgroundTransparency = 0.65
-allDivider.BorderSizePixel = 0
-allDivider.Position = UDim2.new(0, 10, 0, 76)
-allDivider.Size = UDim2.new(1, -20, 0, 1)
+    local allLabel = Instance.new("TextButton")
+    allLabel.Name = "AllLabel"
+    allLabel.Parent = allRow
+    allLabel.BackgroundTransparency = 1
+    allLabel.Position = UDim2.new(0, 34, 0, 0)
+    allLabel.Size = UDim2.new(1, -36, 1, 0)
+    allLabel.Font = Enum.Font.Gotham
+    allLabel.Text = "All (Tất cả người chơi)"
+    allLabel.TextColor3 = Color3.fromRGB(225, 225, 230)
+    allLabel.TextSize = metrics.rowSize
+    allLabel.TextXAlignment = Enum.TextXAlignment.Left
+    allLabel.TextTruncate = Enum.TextTruncate.AtEnd
 
-local scrollFrame = Instance.new("ScrollingFrame")
-scrollFrame.Name = "PlayerScroll"
-scrollFrame.Parent = mainFrame
-scrollFrame.BackgroundTransparency = 1
-scrollFrame.Position = UDim2.new(0, 10, 0, 78)
-scrollFrame.Size = UDim2.new(1, -14, 1, -86)
-scrollFrame.BorderSizePixel = 0
-scrollFrame.ScrollBarThickness = 4
-scrollFrame.ScrollBarImageColor3 = Color3.fromRGB(155, 155, 162)
-scrollFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
-scrollFrame.ScrollingDirection = Enum.ScrollingDirection.Y
+    local allDividerY = metrics.headerH + metrics.rowH + 2
+    local allDivider = Instance.new("Frame")
+    allDivider.Name = "AllDivider"
+    allDivider.Parent = mainFrame
+    allDivider.BackgroundColor3 = Color3.fromRGB(120, 120, 126)
+    allDivider.BackgroundTransparency = 0.65
+    allDivider.BorderSizePixel = 0
+    allDivider.Position = UDim2.new(0, 10, 0, allDividerY)
+    allDivider.Size = UDim2.new(1, -20, 0, 1)
 
-local listLayout = Instance.new("UIListLayout")
-listLayout.Parent = scrollFrame
-listLayout.SortOrder = Enum.SortOrder.LayoutOrder
-listLayout.Padding = UDim.new(0, 0)
+    local scrollFrame = Instance.new("ScrollingFrame")
+    scrollFrame.Name = "PlayerScroll"
+    scrollFrame.Parent = mainFrame
+    scrollFrame.BackgroundTransparency = 1
+    scrollFrame.Position = UDim2.new(0, 10, 0, allDividerY + 2)
+    scrollFrame.Size = UDim2.new(1, -14, 1, -(allDividerY + 10))
+    scrollFrame.BorderSizePixel = 0
+    scrollFrame.ScrollBarThickness = metrics.isMobile and 5 or 4
+    scrollFrame.ScrollBarImageColor3 = Color3.fromRGB(155, 155, 162)
+    scrollFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+    scrollFrame.ScrollingDirection = Enum.ScrollingDirection.Y
 
-local rowHeight = 38
-local maxVisibleRows = 3
+    local listLayout = Instance.new("UIListLayout")
+    listLayout.Parent = scrollFrame
+    listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    listLayout.Padding = UDim.new(0, 0)
 
--- Bảng thu gọn
-local miniFrame = Instance.new("Frame")
-miniFrame.Name = "MiniESPPanel"
-miniFrame.Parent = screenGui
-miniFrame.Visible = false
-miniFrame.AnchorPoint = Vector2.new(1, 0)
-miniFrame.Position = mainFrame.Position
-miniFrame.Size = UDim2.new(0, collapsedWidth, 0, collapsedHeight)
-miniFrame.BackgroundColor3 = Color3.fromRGB(64, 66, 70)
-miniFrame.BackgroundTransparency = 0.04
-miniFrame.BorderSizePixel = 0
-miniFrame.Active = true
+    local rowHeight = metrics.rowH
+    local maxVisibleRows = 3
 
-local miniCorner = Instance.new("UICorner")
-miniCorner.CornerRadius = UDim.new(0, 10)
-miniCorner.Parent = miniFrame
+    -- Nút thu gọn: kéo thả được, chạm nhẹ là mở lại
+    local miniFrame = Instance.new("TextButton")
+    miniFrame.Name = "MiniESPPanel"
+    miniFrame.Parent = screenGui
+    miniFrame.Visible = false
+    miniFrame.AnchorPoint = Vector2.new(0, 0)
+    miniFrame.Position = mainFrame.Position
+    miniFrame.Size = UDim2.new(0, metrics.collapsedW, 0, metrics.collapsedH)
+    miniFrame.BackgroundColor3 = Color3.fromRGB(52, 54, 58)
+    miniFrame.BackgroundTransparency = 0.08
+    miniFrame.BorderSizePixel = 0
+    miniFrame.Font = Enum.Font.GothamBold
+    miniFrame.Text = "ESP +"
+    miniFrame.TextColor3 = Color3.fromRGB(245, 245, 248)
+    miniFrame.TextSize = 13
+    miniFrame.AutoButtonColor = false
+    miniFrame.Active = true
 
-local miniStroke = Instance.new("UIStroke")
-miniStroke.Color = Color3.fromRGB(165, 167, 173)
-miniStroke.Transparency = 0.45
-miniStroke.Thickness = 1.2
-miniStroke.Parent = miniFrame
+    local miniCorner = Instance.new("UICorner")
+    miniCorner.CornerRadius = UDim.new(0, 10)
+    miniCorner.Parent = miniFrame
 
-local miniHitArea = Instance.new("TextLabel")
-miniHitArea.Name = "ExpandArea"
-miniHitArea.Parent = miniFrame
-miniHitArea.BackgroundTransparency = 1
-miniHitArea.Size = UDim2.new(1, 0, 1, 0)
-miniHitArea.Font = Enum.Font.GothamBold
-miniHitArea.Text = "-"
-miniHitArea.TextColor3 = Color3.fromRGB(245, 245, 248)
-miniHitArea.TextSize = 18
-miniHitArea.Active = true
+    local miniStroke = Instance.new("UIStroke")
+    miniStroke.Color = Color3.fromRGB(165, 167, 173)
+    miniStroke.Transparency = 0.45
+    miniStroke.Thickness = 1.2
+    miniStroke.Parent = miniFrame
 
-refreshPlayerListUI = function()
-if not espUI or not espUI.Parent then return end
-for _, child in ipairs(scrollFrame:GetChildren()) do
-if child:IsA("Frame") then
-child:Destroy()
-end
-end
+    local function setMinimizedState(minimized)
+        if minimized then
+            miniFrame.Position = clampFrameIntoViewport(miniFrame, mainFrame.Position)
+            mainFrame.Visible = false
+            miniFrame.Visible = true
+        else
+            mainFrame.Position = clampFrameIntoViewport(mainFrame, miniFrame.Position)
+            miniFrame.Visible = false
+            mainFrame.Visible = true
+            if refreshPlayerListUI then
+                refreshPlayerListUI()
+            end
+        end
+    end
 
-local targets = getTargetPlayersSorted()
-local count = #targets
-allLabel.Text = "All (Tất cả người chơi)"
+    minimizeBtn.Activated:Connect(function()
+        setMinimizedState(true)
+    end)
 
-local allSelected = count > 0
-for _, p in ipairs(targets) do
-if not selectedPlayers[p.UserId] then
-allSelected = false
-break
-end
-end
-allCheckBox.Text = allSelected and "✓" or ""
-allCheckStroke.Color = allSelected and Color3.fromRGB(255, 90, 90) or Color3.fromRGB(150, 150, 156)
+    attachDrag(header, mainFrame, nil)
+    attachDrag(miniFrame, miniFrame, function()
+        setMinimizedState(false)
+    end)
 
-for idx, p in ipairs(targets) do
-local targetPlayer = p
-local userId = targetPlayer.UserId
-local row = Instance.new("Frame")
-row.Name = "Player_" .. tostring(userId)
-row.Parent = scrollFrame
-row.LayoutOrder = idx
-row.BackgroundTransparency = 1
-row.Size = UDim2.new(1, -6, 0, rowHeight)
-row.BorderSizePixel = 0
+    local cam = workspace.CurrentCamera
+    if cam then
+        cam:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+            if not espUI or not espUI.Parent then return end
+            local m = getResponsivePanelMetrics()
+            mainFrame.Size = UDim2.new(0, m.expandedW, 0, m.expandedH)
+            miniFrame.Size = UDim2.new(0, m.collapsedW, 0, m.collapsedH)
+            mainFrame.Position = clampFrameIntoViewport(mainFrame, mainFrame.Position)
+            miniFrame.Position = clampFrameIntoViewport(miniFrame, miniFrame.Position)
+        end)
+    end
 
-local isChecked = selectedPlayers[userId] == true
+    refreshPlayerListUI = function()
+        if not espUI or not espUI.Parent then return end
+        for _, child in ipairs(scrollFrame:GetChildren()) do
+            if child:IsA("Frame") then
+                child:Destroy()
+            end
+        end
 
-local espCheck = Instance.new("TextButton")
-espCheck.Name = "EspCheck"
-espCheck.Parent = row
-espCheck.AnchorPoint = Vector2.new(0, 0.5)
-espCheck.Position = UDim2.new(0, 4, 0.5, 0)
-espCheck.Size = UDim2.new(0, 20, 0, 20)
-espCheck.BackgroundColor3 = Color3.fromRGB(48, 48, 52)
-espCheck.BackgroundTransparency = 0.35
-espCheck.Font = Enum.Font.GothamBold
-espCheck.Text = isChecked and "✓" or ""
-espCheck.TextColor3 = Color3.fromRGB(255, 90, 90)
-espCheck.TextSize = 13
-espCheck.BorderSizePixel = 0
-espCheck.ZIndex = 2
+        local targets = getTargetPlayersSorted()
+        local count = #targets
+        allLabel.Text = "All (Tất cả người chơi)"
 
-local espCheckCorner = Instance.new("UICorner")
-espCheckCorner.CornerRadius = UDim.new(0, 6)
-espCheckCorner.Parent = espCheck
+        local allSelected = count > 0
+        for _, p in ipairs(targets) do
+            if not selectedPlayers[p.UserId] then
+                allSelected = false
+                break
+            end
+        end
+        allCheckBox.Text = allSelected and "✓" or ""
+        allCheckStroke.Color = allSelected and Color3.fromRGB(255, 90, 90) or Color3.fromRGB(150, 150, 156)
 
-local espCheckStroke = Instance.new("UIStroke")
-espCheckStroke.Color = isChecked and Color3.fromRGB(255, 90, 90) or Color3.fromRGB(150, 150, 156)
-espCheckStroke.Transparency = 0.35
-espCheckStroke.Thickness = 1.2
-espCheckStroke.Parent = espCheck
+        for idx, p in ipairs(targets) do
+            local targetPlayer = p
+            local userId = targetPlayer.UserId
+            local row = Instance.new("Frame")
+            row.Name = "Player_" .. tostring(userId)
+            row.Parent = scrollFrame
+            row.LayoutOrder = idx
+            row.BackgroundTransparency = 1
+            row.Size = UDim2.new(1, -6, 0, rowHeight)
+            row.BorderSizePixel = 0
 
-local nameBtn = Instance.new("TextButton")
-nameBtn.Name = "NameBtn"
-nameBtn.Parent = row
-nameBtn.BackgroundTransparency = 1
-nameBtn.Position = UDim2.new(0, 32, 0, 0)
-nameBtn.Size = UDim2.new(1, -34, 1, -1)
-nameBtn.Font = Enum.Font.Gotham
-nameBtn.Text = string.format("%s (%s)", targetPlayer.Name, targetPlayer.DisplayName)
-nameBtn.TextColor3 = isChecked and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(220, 220, 226)
-nameBtn.TextSize = 13
-nameBtn.TextXAlignment = Enum.TextXAlignment.Left
-nameBtn.TextTruncate = Enum.TextTruncate.AtEnd
-nameBtn.ZIndex = 2
+            local isChecked = selectedPlayers[userId] == true
 
-local rowDivider = Instance.new("Frame")
-rowDivider.Name = "RowDivider"
-rowDivider.Parent = row
-rowDivider.BackgroundColor3 = Color3.fromRGB(120, 120, 126)
-rowDivider.BackgroundTransparency = 0.68
-rowDivider.BorderSizePixel = 0
-rowDivider.Position = UDim2.new(0, 0, 1, -1)
-rowDivider.Size = UDim2.new(1, 0, 0, 1)
+            local espCheck = Instance.new("TextButton")
+            espCheck.Name = "EspCheck"
+            espCheck.Parent = row
+            espCheck.AnchorPoint = Vector2.new(0, 0.5)
+            espCheck.Position = UDim2.new(0, 4, 0.5, 0)
+            espCheck.Size = UDim2.new(0, 22, 0, 22)
+            espCheck.BackgroundColor3 = Color3.fromRGB(48, 48, 52)
+            espCheck.BackgroundTransparency = 0.35
+            espCheck.Font = Enum.Font.GothamBold
+            espCheck.Text = isChecked and "✓" or ""
+            espCheck.TextColor3 = Color3.fromRGB(255, 90, 90)
+            espCheck.TextSize = 14
+            espCheck.BorderSizePixel = 0
+            espCheck.ZIndex = 2
 
-local function toggleSelect()
-local nextState = not (selectedPlayers[userId] == true)
-selectedPlayers[userId] = nextState
-if nextState then
-pinCounter = pinCounter + 1
-pinnedOrder[userId] = pinCounter
-espEnabled = true
-startESPLoop()
-createESPForPlayer(targetPlayer)
-updateESP()
-else
-pinnedOrder[userId] = nil
-cleanupESPForPlayer(targetPlayer)
-if not hasAnySelectedPlayer() then
-stopESPLoop()
-end
-end
-refreshPlayerListUI()
-if nextState then
-scrollFrame.CanvasPosition = Vector2.new(0, 0)
-end
-end
+            local espCheckCorner = Instance.new("UICorner")
+            espCheckCorner.CornerRadius = UDim.new(0, 6)
+            espCheckCorner.Parent = espCheck
 
-espCheck.Activated:Connect(toggleSelect)
-nameBtn.Activated:Connect(toggleSelect)
-end
+            local espCheckStroke = Instance.new("UIStroke")
+            espCheckStroke.Color = isChecked and Color3.fromRGB(255, 90, 90) or Color3.fromRGB(150, 150, 156)
+            espCheckStroke.Transparency = 0.35
+            espCheckStroke.Thickness = 1.2
+            espCheckStroke.Parent = espCheck
 
-local totalContentHeight = count * rowHeight
-scrollFrame.CanvasSize = UDim2.new(0, 0, 0, totalContentHeight)
-if count > maxVisibleRows then
-scrollFrame.ScrollingEnabled = true
-scrollFrame.ScrollBarThickness = 4
-else
-scrollFrame.ScrollingEnabled = false
-scrollFrame.ScrollBarThickness = 0
-scrollFrame.CanvasPosition = Vector2.new(0, 0)
-end
-end
+            local nameBtn = Instance.new("TextButton")
+            nameBtn.Name = "NameBtn"
+            nameBtn.Parent = row
+            nameBtn.BackgroundTransparency = 1
+            nameBtn.Position = UDim2.new(0, 34, 0, 0)
+            nameBtn.Size = UDim2.new(1, -36, 1, -1)
+            nameBtn.Font = Enum.Font.Gotham
+            nameBtn.Text = string.format("%s (%s)", targetPlayer.Name, targetPlayer.DisplayName)
+            nameBtn.TextColor3 = isChecked and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(220, 220, 226)
+            nameBtn.TextSize = metrics.rowSize
+            nameBtn.TextXAlignment = Enum.TextXAlignment.Left
+            nameBtn.TextTruncate = Enum.TextTruncate.AtEnd
+            nameBtn.ZIndex = 2
 
-local function toggleAllSelection()
-local targets = getTargetPlayersSorted()
-if #targets == 0 then return end
-local allCurrentlySelected = true
-for _, p in ipairs(targets) do
-if not selectedPlayers[p.UserId] then
-allCurrentlySelected = false
-break
-end
-end
-local newState = not allCurrentlySelected
-for _, p in ipairs(targets) do
-selectedPlayers[p.UserId] = newState
-if not newState then
-pinnedOrder[p.UserId] = nil
-cleanupESPForPlayer(p)
-elseif not pinnedOrder[p.UserId] then
-pinCounter = pinCounter + 1
-pinnedOrder[p.UserId] = pinCounter
-end
-end
+            local rowDivider = Instance.new("Frame")
+            rowDivider.Name = "RowDivider"
+            rowDivider.Parent = row
+            rowDivider.BackgroundColor3 = Color3.fromRGB(120, 120, 126)
+            rowDivider.BackgroundTransparency = 0.68
+            rowDivider.BorderSizePixel = 0
+            rowDivider.Position = UDim2.new(0, 0, 1, -1)
+            rowDivider.Size = UDim2.new(1, 0, 0, 1)
 
-if newState then
-espEnabled = true
-startESPLoop()
-for _, p in ipairs(targets) do
-createESPForPlayer(p)
-end
-updateESP()
-else
-stopESPLoop()
-end
-refreshPlayerListUI()
-end
+            local function toggleSelect()
+                local nextState = not (selectedPlayers[userId] == true)
+                selectedPlayers[userId] = nextState
+                if nextState then
+                    pinCounter = pinCounter + 1
+                    pinnedOrder[userId] = pinCounter
+                    espEnabled = true
+                    startESPLoop()
+                    createESPForPlayer(targetPlayer)
+                    updateESP()
+                else
+                    pinnedOrder[userId] = nil
+                    cleanupESPForPlayer(targetPlayer)
+                    if not hasAnySelectedPlayer() then
+                        stopESPLoop()
+                    end
+                end
+                refreshPlayerListUI()
+                if nextState then
+                    scrollFrame.CanvasPosition = Vector2.new(0, 0)
+                end
+            end
 
-allCheckBox.Activated:Connect(toggleAllSelection)
-allLabel.Activated:Connect(toggleAllSelection)
+            espCheck.Activated:Connect(toggleSelect)
+            nameBtn.Activated:Connect(toggleSelect)
+        end
 
-local function setMinimizedState(minimized)
-isMinimized = minimized
-if isMinimized then
-miniFrame.Position = mainFrame.Position
-mainFrame.Visible = false
-miniFrame.Visible = true
-else
-mainFrame.Position = miniFrame.Position
-miniFrame.Visible = false
-mainFrame.Visible = true
-refreshPlayerListUI()
-end
-end
+        local totalContentHeight = count * rowHeight
+        scrollFrame.CanvasSize = UDim2.new(0, 0, 0, totalContentHeight)
+        if count > maxVisibleRows then
+            scrollFrame.ScrollingEnabled = true
+            scrollFrame.ScrollBarThickness = metrics.isMobile and 5 or 4
+        else
+            scrollFrame.ScrollingEnabled = false
+            scrollFrame.ScrollBarThickness = 0
+            scrollFrame.CanvasPosition = Vector2.new(0, 0)
+        end
+    end
 
-minimizeBtn.Activated:Connect(function()
-setMinimizedState(true)
-end)
+    local function toggleAllSelection()
+        local targets = getTargetPlayersSorted()
+        if #targets == 0 then return end
+        local allCurrentlySelected = true
+        for _, p in ipairs(targets) do
+            if not selectedPlayers[p.UserId] then
+                allCurrentlySelected = false
+                break
+            end
+        end
+        local newState = not allCurrentlySelected
+        for _, p in ipairs(targets) do
+            selectedPlayers[p.UserId] = newState
+            if not newState then
+                pinnedOrder[p.UserId] = nil
+                cleanupESPForPlayer(p)
+            elseif not pinnedOrder[p.UserId] then
+                pinCounter = pinCounter + 1
+                pinnedOrder[p.UserId] = pinCounter
+            end
+        end
 
-makeDraggable(header, mainFrame, nil)
-makeDraggable(miniFrame, miniFrame, function()
-setMinimizedState(false)
-end)
+        if newState then
+            espEnabled = true
+            startESPLoop()
+            for _, p in ipairs(targets) do
+                createESPForPlayer(p)
+            end
+            updateESP()
+        else
+            stopESPLoop()
+        end
+        refreshPlayerListUI()
+    end
 
-refreshPlayerListUI()
+    allCheckBox.Activated:Connect(toggleAllSelection)
+    allLabel.Activated:Connect(toggleAllSelection)
+
+    refreshPlayerListUI()
 end
 
 startESPLoop = function()
-if #espConnections > 0 then return end
+    if #espConnections > 0 then return end
 
-for _, player in ipairs(Players:GetPlayers()) do
-if player ~= Players.LocalPlayer then
-if selectedPlayers[player.UserId] then
-createESPForPlayer(player)
-end
-table.insert(espConnections, player.CharacterAdded:Connect(function()
-if espEnabled and selectedPlayers[player.UserId] then
-task.defer(function()
-createESPForPlayer(player)
-end)
-end
-end))
-end
-end
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= Players.LocalPlayer then
+            if selectedPlayers[player.UserId] then
+                createESPForPlayer(player)
+            end
+            table.insert(espConnections, player.CharacterAdded:Connect(function()
+                if espEnabled and selectedPlayers[player.UserId] then
+                    task.defer(function()
+                        createESPForPlayer(player)
+                    end)
+                end
+            end))
+        end
+    end
 
-table.insert(espConnections, Players.PlayerAdded:Connect(function(player)
-if player ~= Players.LocalPlayer then
-table.insert(espConnections, player.CharacterAdded:Connect(function()
-if espEnabled and selectedPlayers[player.UserId] then
-task.defer(function()
-createESPForPlayer(player)
-end)
-end
-end))
-end
-if refreshPlayerListUI then
-refreshPlayerListUI()
-end
-end))
+    table.insert(espConnections, Players.PlayerAdded:Connect(function(player)
+        if player ~= Players.LocalPlayer then
+            table.insert(espConnections, player.CharacterAdded:Connect(function()
+                if espEnabled and selectedPlayers[player.UserId] then
+                    task.defer(function()
+                        createESPForPlayer(player)
+                    end)
+                end
+            end))
+        end
+        if refreshPlayerListUI then
+            refreshPlayerListUI()
+        end
+    end))
 
-table.insert(espConnections, Players.PlayerRemoving:Connect(function(player)
-selectedPlayers[player.UserId] = nil
-pinnedOrder[player.UserId] = nil
-cleanupESPForPlayer(player)
-if not hasAnySelectedPlayer() then
-stopESPLoop()
-end
-if refreshPlayerListUI then
-refreshPlayerListUI()
-end
-end))
+    table.insert(espConnections, Players.PlayerRemoving:Connect(function(player)
+        selectedPlayers[player.UserId] = nil
+        pinnedOrder[player.UserId] = nil
+        cleanupESPForPlayer(player)
+        if not hasAnySelectedPlayer() then
+            stopESPLoop()
+        end
+        if refreshPlayerListUI then
+            refreshPlayerListUI()
+        end
+    end))
 
-table.insert(espConnections, RunService.RenderStepped:Connect(updateESP))
+    table.insert(espConnections, RunService.RenderStepped:Connect(updateESP))
 end
 
 stopESPLoop = function()
-espEnabled = false
-for _, connection in ipairs(espConnections) do
-connection:Disconnect()
-end
-espConnections = {}
+    espEnabled = false
+    for _, connection in ipairs(espConnections) do
+        connection:Disconnect()
+    end
+    espConnections = {}
 
-for _, player in ipairs(Players:GetPlayers()) do
-if player ~= Players.LocalPlayer then
-cleanupESPForPlayer(player)
-end
-end
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= Players.LocalPlayer then
+            cleanupESPForPlayer(player)
+        end
+    end
 end
 
 -- Gắn hàm này vào nút "ESP" trong menu chính của bạn
 local function ToggleESP()
-panelVisible = not panelVisible
-createESPPanel()
-if espUI then
-espUI.Enabled = panelVisible
-end
-if panelVisible then
-if refreshPlayerListUI then
-refreshPlayerListUI()
-end
-safeMessage("ESP", "Đã mở bảng ESP", 2)
-else
-safeMessage("ESP", "Đã ẩn bảng ESP", 2)
-end
+    panelVisible = not panelVisible
+    createESPPanel()
+    if espUI then
+        espUI.Enabled = panelVisible
+    end
+    if panelVisible then
+        if refreshPlayerListUI then
+            refreshPlayerListUI()
+        end
+        safeMessage("ESP", "Đã mở bảng ESP", 2)
+    else
+        safeMessage("ESP", "Đã ẩn bảng ESP", 2)
+    end
 end
 -- ===================== UI初始化 =====================
 local mainUI = UI:NewWindow("Eat the World")
