@@ -288,6 +288,405 @@ end
 local Events = ReplicatedStorage:WaitForChild("Events")
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 configPath = LocalPlayer.Name .. "_chi_chi_world_config.json"
+-- ===================== HỆ THỐNG BLACKLIST =====================
+(function()
+    local configPath = LocalPlayer.Name .. "_chi_chi_world_config.json"
+
+    -- Phần còn lại của code đặt ở đây
+local BLACKLIST_CONFIG_FILE = "chi_chi_world_blacklist_ids.json"
+
+local blacklist = {
+usernames = {
+""
+},
+userIds = {}, -- [UserId] = true (tự lưu khi resolve được)
+}
+
+local blState = {
+nameSet = {},
+idSet = {},
+alertedIds = {},
+gui = nil,
+toastStack = nil,
+toastCount = 0,
+conns = {},
+}
+
+local function blGetGuiParent()
+local parent = nil
+pcall(function()
+if typeof(gethui) == "function" then
+parent = gethui()
+end
+end)
+if not parent then
+pcall(function()
+if CoreGui and CoreGui.Parent then
+parent = CoreGui
+end
+end)
+end
+if not parent and Players.LocalPlayer then
+parent = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+end
+return parent
+end
+
+local function blLoadSavedIds()
+for _, id in ipairs(blacklist.userIds) do
+blState.idSet[tonumber(id)] = true
+end
+pcall(function()
+if typeof(isfile) == "function" and typeof(readfile) == "function" and isfile(BLACKLIST_CONFIG_FILE) then
+local raw = readfile(BLACKLIST_CONFIG_FILE)
+for num in string.gmatch(tostring(raw), "%d+") do
+blState.idSet[tonumber(num)] = true
+end
+end
+end)
+end
+
+local function blSaveIds()
+local list = {}
+for id, ok in pairs(blState.idSet) do
+if ok and tonumber(id) then
+table.insert(list, tostring(id))
+end
+end
+table.sort(list)
+pcall(function()
+if typeof(writefile) == "function" then
+writefile(BLACKLIST_CONFIG_FILE, '["' .. table.concat(list, '","') .. '"]')
+end
+end)
+end
+
+local function blRebuildSets()
+blState.nameSet = {}
+for _, name in ipairs(blacklist.usernames) do
+if type(name) == "string" and name ~= "" then
+blState.nameSet[string.lower(name)] = true
+end
+end
+blLoadSavedIds()
+end
+
+local function blIsMatch(player)
+if not player then return false end
+local uid = player.UserId
+local uname = string.lower(player.Name or "")
+local matched = (blState.idSet[uid] == true) or (blState.nameSet[uname] == true)
+if matched and not blState.idSet[uid] then
+blState.idSet[uid] = true
+blSaveIds()
+end
+return matched
+end
+
+local function blResolveUsernamesAsync()
+task.spawn(function()
+local changed = false
+for _, name in ipairs(blacklist.usernames) do
+local ok, uid = pcall(function()
+return Players:GetUserIdFromNameAsync(name)
+end)
+if ok and tonumber(uid) then
+uid = tonumber(uid)
+if not blState.idSet[uid] then
+blState.idSet[uid] = true
+changed = true
+end
+end
+end
+if changed then
+blSaveIds()
+end
+end)
+end
+
+local function blGetAvatarUrl(userId)
+local url = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", userId)
+pcall(function()
+local content, isReady = Players:GetUserThumbnailAsync(
+userId,
+Enum.ThumbnailType.HeadShot,
+Enum.ThumbnailSize.Size150x150
+)
+if isReady and content and content ~= "" then
+url = content
+end
+end)
+return url
+end
+
+local function blEnsureGui()
+if blState.gui and blState.gui.Parent then
+return blState.gui
+end
+local parent = blGetGuiParent()
+if not parent then return nil end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "BlacklistAlertGui"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+pcall(function() gui.IgnoreGuiInset = true end)
+gui.Parent = parent
+blState.gui = gui
+
+local toastHolder = Instance.new("Frame")
+toastHolder.Name = "ToastHolder"
+toastHolder.AnchorPoint = Vector2.new(1, 1)
+toastHolder.Position = UDim2.new(1, -16, 1, -16)
+toastHolder.Size = UDim2.new(0, 290, 0, 260)
+toastHolder.BackgroundTransparency = 1
+toastHolder.Parent = gui
+blState.toastStack = toastHolder
+
+local layout = Instance.new("UIListLayout")
+layout.FillDirection = Enum.FillDirection.Vertical
+layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+layout.Padding = UDim.new(0, 8)
+layout.Parent = toastHolder
+
+return gui
+end
+
+local blShowWarningModal
+
+local function blShowBottomRightNotice(player)
+local gui = blEnsureGui()
+if not gui or not blState.toastStack then return end
+
+blState.toastCount += 1
+local uid = player.UserId
+
+local card = Instance.new("TextButton")
+card.Name = "BlacklistToast_" .. tostring(blState.toastCount)
+card.Size = UDim2.new(1, 0, 0, 62)
+card.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+card.BackgroundTransparency = 0.08
+card.BorderSizePixel = 0
+card.Text = ""
+card.AutoButtonColor = false
+card.Parent = blState.toastStack
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 10)
+corner.Parent = card
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(235, 70, 70)
+stroke.Thickness = 1.4
+stroke.Parent = card
+
+local badge = Instance.new("TextLabel")
+badge.Size = UDim2.new(0, 34, 0, 34)
+badge.Position = UDim2.new(0, 10, 0.5, -17)
+badge.BackgroundColor3 = Color3.fromRGB(220, 55, 55)
+badge.Text = "!"
+badge.Font = Enum.Font.GothamBold
+badge.TextSize = 22
+badge.TextColor3 = Color3.fromRGB(255, 255, 255)
+badge.Parent = card
+
+local badgeCorner = Instance.new("UICorner")
+badgeCorner.CornerRadius = UDim.new(0.5, 0)
+badgeCorner.Parent = badge
+
+local info = Instance.new("TextLabel")
+info.BackgroundTransparency = 1
+info.Position = UDim2.new(0, 52, 0, 6)
+info.Size = UDim2.new(1, -60, 1, -12)
+info.Font = Enum.Font.GothamBold
+info.TextSize = 12
+info.TextColor3 = Color3.fromRGB(245, 245, 250)
+info.TextXAlignment = Enum.TextXAlignment.Left
+info.TextYAlignment = Enum.TextYAlignment.Center
+info.TextWrapped = true
+info.Text = string.format("Blacklist vào server!\nUserId: %d (%s)", uid, player.Name)
+info.Parent = card
+
+card.MouseButton1Click:Connect(function()
+blShowWarningModal({ player })
+end)
+
+task.delay(8, function()
+if card and card.Parent then
+pcall(function()
+local tw = TweenService:Create(card, TweenInfo.new(0.25), { BackgroundTransparency = 1 })
+tw:Play()
+tw.Completed:Wait()
+card:Destroy()
+end)
+end
+end)
+end
+
+blShowWarningModal = function(matchedPlayers)
+if not matchedPlayers or #matchedPlayers == 0 then return end
+local gui = blEnsureGui()
+if not gui then return end
+
+local oldModal = gui:FindFirstChild("BlacklistModal")
+if oldModal then oldModal:Destroy() end
+
+local modal = Instance.new("Frame")
+modal.Name = "BlacklistModal"
+modal.AnchorPoint = Vector2.new(0.5, 0.5)
+modal.Position = UDim2.new(0.5, 0, 0.5, 0)
+modal.Size = UDim2.new(0, math.min(440, workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.X - 24 or 440), 0, 250)
+modal.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
+modal.BorderSizePixel = 0
+modal.ZIndex = 20
+modal.Parent = gui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 12)
+corner.Parent = modal
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(220, 65, 65)
+stroke.Thickness = 1.5
+stroke.Parent = modal
+
+local title = Instance.new("TextLabel")
+title.BackgroundTransparency = 1
+title.Position = UDim2.new(0, 14, 0, 10)
+title.Size = UDim2.new(1, -56, 0, 28)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 18
+title.TextColor3 = Color3.fromRGB(255, 95, 95)
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Text = "Cảnh báo Blacklist"
+title.ZIndex = 21
+title.Parent = modal
+
+local closeX = Instance.new("TextButton")
+closeX.Name = "CloseButton"
+closeX.AnchorPoint = Vector2.new(1, 0)
+closeX.Position = UDim2.new(1, -10, 0, 10)
+closeX.Size = UDim2.new(0, 30, 0, 30)
+closeX.BackgroundColor3 = Color3.fromRGB(55, 55, 64)
+closeX.Text = "X"
+closeX.Font = Enum.Font.GothamBold
+closeX.TextSize = 16
+closeX.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeX.BorderSizePixel = 0
+closeX.ZIndex = 22
+closeX.Parent = modal
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 8)
+closeCorner.Parent = closeX
+
+closeX.MouseButton1Click:Connect(function()
+modal:Destroy()
+end)
+
+local scroll = Instance.new("ScrollingFrame")
+scroll.BackgroundTransparency = 1
+scroll.Position = UDim2.new(0, 12, 0, 46)
+scroll.Size = UDim2.new(1, -24, 1, -58)
+scroll.BorderSizePixel = 0
+scroll.ScrollBarThickness = 4
+scroll.CanvasSize = UDim2.new(0, 0, 0, #matchedPlayers * 86)
+scroll.ZIndex = 21
+scroll.Parent = modal
+
+local list = Instance.new("UIListLayout")
+list.Padding = UDim.new(0, 8)
+list.Parent = scroll
+
+for _, plr in ipairs(matchedPlayers) do
+local row = Instance.new("Frame")
+row.Size = UDim2.new(1, -6, 0, 78)
+row.BackgroundColor3 = Color3.fromRGB(36, 36, 42)
+row.BorderSizePixel = 0
+row.ZIndex = 22
+row.Parent = scroll
+
+local rCorner = Instance.new("UICorner")
+rCorner.CornerRadius = UDim.new(0, 10)
+rCorner.Parent = row
+
+local avatar = Instance.new("ImageLabel")
+avatar.Size = UDim2.new(0, 62, 0, 62)
+avatar.Position = UDim2.new(0, 8, 0.5, -31)
+avatar.BackgroundColor3 = Color3.fromRGB(50, 50, 58)
+avatar.BorderSizePixel = 0
+avatar.Image = blGetAvatarUrl(plr.UserId)
+avatar.ZIndex = 23
+avatar.Parent = row
+
+local aCorner = Instance.new("UICorner")
+aCorner.CornerRadius = UDim.new(0.5, 0)
+aCorner.Parent = avatar
+
+local textBox = Instance.new("TextLabel")
+textBox.BackgroundTransparency = 1
+textBox.Position = UDim2.new(0, 80, 0, 6)
+textBox.Size = UDim2.new(1, -88, 1, -12)
+textBox.Font = Enum.Font.Gotham
+textBox.TextSize = 14
+textBox.TextColor3 = Color3.fromRGB(235, 235, 242)
+textBox.TextXAlignment = Enum.TextXAlignment.Left
+textBox.TextYAlignment = Enum.TextYAlignment.Center
+textBox.TextWrapped = true
+textBox.Text = string.format(
+"DisplayName: %s\nUsername: @%s\nUserId: %d",
+plr.DisplayName,
+plr.Name,
+plr.UserId
+)
+textBox.ZIndex = 23
+textBox.Parent = row
+end
+end
+
+local function startBlacklistMonitor()
+for _, c in ipairs(blState.conns) do pcall(function() c:Disconnect() end) end
+blState.conns = {}
+blState.alertedIds = {}
+
+blRebuildSets()
+blResolveUsernamesAsync()
+
+local initialMatches = {}
+for _, plr in ipairs(Players:GetPlayers()) do
+if plr ~= Players.LocalPlayer and blIsMatch(plr) then
+blState.alertedIds[plr.UserId] = true
+table.insert(initialMatches, plr)
+end
+end
+
+if #initialMatches > 0 then
+task.defer(function()
+blShowWarningModal(initialMatches)
+end)
+else
+blEnsureGui()
+end
+
+table.insert(blState.conns, Players.PlayerAdded:Connect(function(plr)
+if plr == Players.LocalPlayer then return end
+if blIsMatch(plr) and not blState.alertedIds[plr.UserId] then
+blState.alertedIds[plr.UserId] = true
+blShowBottomRightNotice(plr)
+end
+end))
+
+table.insert(blState.conns, Players.PlayerRemoving:Connect(function(plr)
+blState.alertedIds[plr.UserId] = nil
+end))
+end
+
+startBlacklistMonitor()
+
+local Events = ReplicatedStorage:WaitForChild("Events")
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+end)()
 
 -- ======== BẢNG XẾP HẠNG SIZE NGƯỜI CHƠI (THỜI GIAN THỰC) ========
 local HttpService = game:GetService("HttpService")
@@ -5799,10 +6198,6 @@ local function ToggleMiaoShaUI()
 end
 
 -- ===================== HỆ THỐNG ESP (MOBILE + PC) =====================
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
-local CoreGui = game:GetService("CoreGui")
 
 local AUTO_OPEN_ON_RUN = false -- Chỉ hiện khi bật nút "ESP" trong menu chính
 
