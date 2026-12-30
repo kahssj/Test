@@ -6194,7 +6194,7 @@ local function ToggleMiaoShaUI()
         Message("Kill", "Đã mở giao diện đứng dậy", 2)
     end
 end
--- ===================== HỆ THỐNG CHAT WHITELIST (CÔ LẬP) =====================
+-- ===================== HỆ THỐNG CHAT WHITELIST (ĐỒNG BỘ + ẨN CHAT GAME) =====================
 local WhitelistChatModule = {}
 
 do
@@ -6228,6 +6228,7 @@ do
 		panelVisible = false,
 		minimized = false,
 		listenersBound = false,
+		gameChatWasEnabled = nil,
 		screenGui = nil,
 		toggleBtn = nil,
 		mainFrame = nil,
@@ -6237,8 +6238,8 @@ do
 		connections = {},
 		msgCount = 0,
 		seenIds = {},
-		dailyHistory = {}, -- [dayKey] = { entries }
-		avatarCache = {}, -- [userId] = imageUrl
+		dailyHistory = {},
+		avatarCache = {},
 		customSendHandler = nil,
 		customHistoryLoad = nil,
 		customHistorySave = nil,
@@ -6284,19 +6285,24 @@ do
 		return parent
 	end
 
-	-- Ước lượng màn hình > 10 inch (quy đổi tương đối theo DPI/viewport)
+	local function setGameChatWindowVisible(visible)
+		pcall(function()
+			local chatCfg = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration")
+			if chatCfg then
+				if STATE.gameChatWasEnabled == nil then
+					STATE.gameChatWasEnabled = chatCfg.Enabled
+				end
+				chatCfg.Enabled = (visible == true)
+			end
+		end)
+	end
+
 	local function isLargeScreenOver10Inch()
 		local cam = workspace.CurrentCamera
 		local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
 		local diagPx = math.sqrt(vp.X * vp.X + vp.Y * vp.Y)
-		local dpi = 96
-		pcall(function()
-			if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
-				dpi = 160
-			end
-		end)
-		local diagInches = diagPx / dpi
-		return diagInches > 10.0 or (vp.X >= 1600 and vp.Y >= 900)
+		local dpi = (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled) and 160 or 96
+		return (diagPx / dpi) > 10.0 or (vp.X >= 1600 and vp.Y >= 900)
 	end
 
 	local function getWhitelistedPeersInServer()
@@ -6415,9 +6421,7 @@ do
 		local dayKey = getDayKey()
 		STATE.dailyHistory[dayKey] = STATE.dailyHistory[dayKey] or {}
 		for _, existing in ipairs(STATE.dailyHistory[dayKey]) do
-			if existing.id == entry.id then
-				return
-			end
+			if existing.id == entry.id then return end
 		end
 		table.insert(STATE.dailyHistory[dayKey], entry)
 		if #STATE.dailyHistory[dayKey] > MAX_MESSAGES then
@@ -6441,9 +6445,7 @@ do
 		if not msgId or msgId == "" then
 			msgId = string.format("%s|%s|%d", senderName, clean, math.floor(ts / 3))
 		end
-		if STATE.seenIds[msgId] then
-			return
-		end
+		if STATE.seenIds[msgId] then return end
 		STATE.seenIds[msgId] = true
 
 		local userId, displayName = resolvePlayerInfo(senderName, opts.userId, opts.displayName)
@@ -6498,7 +6500,6 @@ do
 		textCol.Size = UDim2.new(1, -33, 0, 0)
 		textCol.AutomaticSize = Enum.AutomaticSize.Y
 
-		-- Chỉ hiển thị DisplayName (không hiển thị username)
 		local nameLbl = Instance.new("TextLabel")
 		nameLbl.Parent = textCol
 		nameLbl.BackgroundTransparency = 1
@@ -6581,14 +6582,10 @@ do
 		opts = opts or {}
 		if typeof(STATE.customSendHandler) == "function" then
 			local ok = pcall(STATE.customSendHandler, payload, opts)
-			if ok and opts.bridgeOnly then
-				return
-			end
+			if ok and opts.bridgeOnly then return end
 		end
-
 		if opts.useWhisper then
-			local peers = getWhitelistedPeersInServer()
-			for _, peer in ipairs(peers) do
+			for _, peer in ipairs(getWhitelistedPeersInServer()) do
 				sendWhisperInGame(peer, payload)
 			end
 		end
@@ -6652,12 +6649,7 @@ do
 					for i = startIdx, #list do
 						local e = list[i]
 						table.insert(slice, string.format("%s\t%s\t%s\t%d\t%d",
-							e.sender,
-							e.displayName or e.sender,
-							e.text:gsub("[\r\n\t]", " "),
-							e.userId or 0,
-							e.ts or 0
-						))
+							e.sender, e.displayName or e.sender, e.text:gsub("[\r\n\t]", " "), e.userId or 0, e.ts or 0))
 					end
 					dispatchPayload(SYNC_RES_PREFIX .. reqDay .. "||" .. table.concat(slice, "^^"), { useWhisper = true })
 				end
@@ -6686,8 +6678,7 @@ do
 
 		local prefixPos = txt:find(CHAT_PREFIX, 1, true)
 		if prefixPos then
-			local clean = txt:sub(prefixPos + #CHAT_PREFIX)
-			appendChatMessage(senderName, clean, { ts = os.time() })
+			appendChatMessage(senderName, txt:sub(prefixPos + #CHAT_PREFIX), { ts = os.time() })
 		end
 	end
 
@@ -6705,7 +6696,6 @@ do
 		local msgId = string.format("%s_%.3f_%d", lp.Name, os.clock(), STATE.msgCount + 1)
 		local peers = getWhitelistedPeersInServer()
 
-		-- Hiển thị nội bộ 1 lần duy nhất (chống lặp dòng)
 		appendChatMessage(lp.Name, clean, {
 			id = msgId,
 			userId = lp.UserId,
@@ -6717,7 +6707,6 @@ do
 		if #peers > 0 then
 			dispatchPayload(payload, { useWhisper = true })
 		else
-			-- Không có người whitelist cùng server: gửi qua bridge riêng nếu có
 			dispatchPayload(payload, { bridgeOnly = true })
 		end
 	end
@@ -6763,12 +6752,7 @@ do
 					for i = startIdx, #list do
 						local e = list[i]
 						table.insert(slice, string.format("%s\t%s\t%s\t%d\t%d",
-							e.sender,
-							e.displayName or e.sender,
-							e.text:gsub("[\r\n\t]", " "),
-							e.userId or 0,
-							e.ts or 0
-						))
+							e.sender, e.displayName or e.sender, e.text:gsub("[\r\n\t]", " "), e.userId or 0, e.ts or 0))
 					end
 					sendWhisperInGame(plr, SYNC_RES_PREFIX .. dayKey .. "||" .. table.concat(slice, "^^"))
 				end
@@ -7014,9 +6998,13 @@ do
 			STATE.panelVisible = not STATE.panelVisible
 			if STATE.panelVisible then
 				applyMinimizeState(false)
+				setGameChatWindowVisible(false)
 			else
 				mainFrame.Visible = false
 				miniFrame.Visible = false
+				if STATE.gameChatWasEnabled ~= nil then
+					setGameChatWindowVisible(STATE.gameChatWasEnabled)
+				end
 			end
 		end)
 
@@ -7055,6 +7043,10 @@ do
 		STATE.enabled = false
 		STATE.listenersBound = false
 		table.clear(STATE.syncRequestedDay)
+		if STATE.gameChatWasEnabled ~= nil then
+			setGameChatWindowVisible(STATE.gameChatWasEnabled)
+			STATE.gameChatWasEnabled = nil
+		end
 		for _, conn in ipairs(STATE.connections) do
 			pcall(function() conn:Disconnect() end)
 		end
@@ -7071,7 +7063,6 @@ do
 	end
 end
 
--- Tự bật khi dán trực tiếp vào executor (không cần return ở top-level)
 task.spawn(function()
 	WhitelistChatModule.Enable()
 end)
