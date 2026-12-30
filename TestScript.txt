@@ -6194,6 +6194,542 @@ local function ToggleMiaoShaUI()
         Message("Kill", "Đã mở giao diện đứng dậy", 2)
     end
 end
+-- ===================== HỆ THỐNG CHAT WHITELIST (SỬA LỖI) =====================
+local WhitelistChatModule = {}
+
+do
+	
+	local TextChatService = game:GetService("TextChatService")
+	
+
+	local WHITELIST = {
+		["Kedada001"] = true,
+		["nnphxn"] = true,
+		["phgn306"] = true,
+		["fighthebunny"] = true,
+		["Laanteentaa"] = true,
+		["tkz_ht"] = true,
+		["fathoo27"] = true,
+		["Fatho_27"] = true,
+		["i_st4yz"] = true,
+		["BroknAngels6"] = true,
+		["Robloxianj8v8q3i6g"] = true,
+		["N_mp666"] = true,
+		["rmf93062"] = true,
+	}
+
+	local CHAT_PREFIX = "[WLCHAT]::"
+	local MAX_MESSAGES = 60
+
+	local STATE = {
+		enabled = false,
+		panelVisible = false,
+		minimized = false,
+		listenersBound = false,
+		screenGui = nil,
+		toggleBtn = nil,
+		mainFrame = nil,
+		miniFrame = nil,
+		scrollFrame = nil,
+		layout = nil,
+		connections = {},
+		msgCount = 0,
+		customSendHandler = nil,
+	}
+
+	local function getLocalPlayerSafe()
+		local lp = Players.LocalPlayer
+		if not lp then
+			local deadline = os.clock() + 5
+			while not Players.LocalPlayer and os.clock() < deadline do
+				task.wait(0.1)
+			end
+			lp = Players.LocalPlayer
+		end
+		return lp
+	end
+
+	local function isWhitelistedPlayer(player)
+		if not player then return false end
+		return WHITELIST[player.Name] == true
+	end
+
+	local function getGuiParent()
+		local lp = Players.LocalPlayer
+		if lp then
+			local pg = lp:FindFirstChildOfClass("PlayerGui")
+			if pg then return pg end
+		end
+		local parent = nil
+		pcall(function()
+			if gethui then parent = gethui() end
+		end)
+		if parent then return parent end
+		pcall(function()
+			if CoreGui and CoreGui.Parent then parent = CoreGui end
+		end)
+		return parent
+	end
+
+	local function makeDraggable(handle, target, onTapCallback)
+		local dragging = false
+		local moved = false
+		local activeInput = nil
+		local dragStart = nil
+		local startPos = nil
+
+		table.insert(STATE.connections, handle.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1
+				or input.UserInputType == Enum.UserInputType.Touch then
+				if activeInput then return end
+				activeInput = input
+				dragging = true
+				moved = false
+				dragStart = input.Position
+				startPos = target.Position
+			end
+		end))
+
+		table.insert(STATE.connections, UserInputService.InputChanged:Connect(function(input)
+			if dragging and input == activeInput and dragStart and startPos then
+				local delta = input.Position - dragStart
+				if delta.Magnitude > 6 then
+					moved = true
+				end
+				target.Position = UDim2.new(
+					startPos.X.Scale,
+					startPos.X.Offset + delta.X,
+					startPos.Y.Scale,
+					startPos.Y.Offset + delta.Y
+				)
+			end
+		end))
+
+		table.insert(STATE.connections, UserInputService.InputEnded:Connect(function(input)
+			if input == activeInput then
+				local wasMoved = moved
+				dragging = false
+				activeInput = nil
+				if not wasMoved and typeof(onTapCallback) == "function" then
+					onTapCallback()
+				end
+			end
+		end))
+	end
+
+	local function appendChatMessage(senderName, text)
+		if not STATE.scrollFrame or not STATE.layout then return end
+		if not WHITELIST[senderName] then return end
+
+		STATE.msgCount += 1
+
+		local item = Instance.new("TextLabel")
+		item.Name = "Msg_" .. tostring(STATE.msgCount)
+		item.LayoutOrder = STATE.msgCount
+		item.Parent = STATE.scrollFrame
+		item.BackgroundColor3 = Color3.fromRGB(39, 41, 49)
+		item.BackgroundTransparency = 0.25
+		item.BorderSizePixel = 0
+		item.Size = UDim2.new(1, -6, 0, 0)
+		item.AutomaticSize = Enum.AutomaticSize.Y
+		item.Font = Enum.Font.Gotham
+		item.TextSize = 12
+		item.TextColor3 = Color3.fromRGB(238, 240, 246)
+		item.TextXAlignment = Enum.TextXAlignment.Left
+		item.TextYAlignment = Enum.TextYAlignment.Top
+		item.TextWrapped = true
+		item.RichText = true
+		item.Text = string.format('<b><font color="#72B3FF">%s</font>:</b> %s', senderName, text)
+
+		local pad = Instance.new("UIPadding")
+		pad.PaddingTop = UDim.new(0, 5)
+		pad.PaddingBottom = UDim.new(0, 5)
+		pad.PaddingLeft = UDim.new(0, 8)
+		pad.PaddingRight = UDim.new(0, 8)
+		pad.Parent = item
+		Instance.new("UICorner", item).CornerRadius = UDim.new(0, 6)
+
+		local labels = {}
+		for _, ch in ipairs(STATE.scrollFrame:GetChildren()) do
+			if ch:IsA("TextLabel") then table.insert(labels, ch) end
+		end
+		table.sort(labels, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
+		while #labels > MAX_MESSAGES do
+			table.remove(labels, 1):Destroy()
+		end
+
+		task.defer(function()
+			if STATE.scrollFrame and STATE.layout then
+				STATE.scrollFrame.CanvasPosition = Vector2.new(0, STATE.layout.AbsoluteContentSize.Y + 40)
+			end
+		end)
+	end
+
+	function WhitelistChatModule.ReceiveExternalMessage(senderName, rawText)
+		if not STATE.enabled or not WHITELIST[senderName] then return end
+		local clean = tostring(rawText or "")
+		if clean:sub(1, #CHAT_PREFIX) == CHAT_PREFIX then
+			clean = clean:sub(#CHAT_PREFIX + 1)
+		end
+		clean = clean:match("^%s*(.-)%s*$") or ""
+		if clean == "" then return end
+		appendChatMessage(senderName, clean)
+	end
+
+	local function sendChatMessage(text)
+		local lp = Players.LocalPlayer
+		if not isWhitelistedPlayer(lp) then return end
+		local clean = tostring(text or ""):match("^%s*(.-)%s*$") or ""
+		if clean == "" then return end
+
+		local payload = CHAT_PREFIX .. clean
+
+		if typeof(STATE.customSendHandler) == "function" then
+			local ok = pcall(STATE.customSendHandler, lp.Name, clean, payload)
+			if ok then
+				appendChatMessage(lp.Name, clean)
+				return
+			end
+		end
+
+		local sent = false
+		pcall(function()
+			local channels = TextChatService:FindFirstChild("TextChannels")
+			local general = channels and channels:FindFirstChild("RBXGeneral")
+			if general and general:IsA("TextChannel") then
+				general:SendAsync(payload)
+				sent = true
+			end
+		end)
+
+		if not sent then
+			pcall(function()
+				local chatEvents = ReplicatedStorage:FindFirstChild("DefaultChatSystemChatEvents")
+				local sayMsg = chatEvents and chatEvents:FindFirstChild("SayMessageRequest")
+				if sayMsg and sayMsg:IsA("RemoteEvent") then
+					sayMsg:FireServer(payload, "All")
+				end
+			end)
+		end
+
+		appendChatMessage(lp.Name, clean)
+	end
+
+	local function bindIncomingChatListeners()
+		if STATE.listenersBound then return end
+		STATE.listenersBound = true
+
+		pcall(function()
+			table.insert(STATE.connections, TextChatService.MessageReceived:Connect(function(msg)
+				if not STATE.enabled then return end
+				local senderName = msg.TextSource and msg.TextSource.Name or ""
+				local txt = msg.Text or ""
+				if txt:sub(1, #CHAT_PREFIX) == CHAT_PREFIX then
+					WhitelistChatModule.ReceiveExternalMessage(senderName, txt)
+				end
+			end))
+		end)
+
+		pcall(function()
+			local chatEvents = ReplicatedStorage:FindFirstChild("DefaultChatSystemChatEvents")
+			local onMsg = chatEvents and chatEvents:FindFirstChild("OnMessageDoneFiltering")
+			if onMsg and onMsg:IsA("RemoteEvent") then
+				table.insert(STATE.connections, onMsg.OnClientEvent:Connect(function(msgData)
+					if not STATE.enabled or type(msgData) ~= "table" then return end
+					local senderName = tostring(msgData.FromSpeaker or "")
+					local txt = tostring(msgData.Message or "")
+					if txt:sub(1, #CHAT_PREFIX) == CHAT_PREFIX then
+						WhitelistChatModule.ReceiveExternalMessage(senderName, txt)
+					end
+				end))
+			end
+		end)
+	end
+
+	local function applyMinimizeState(minimized)
+		STATE.minimized = (minimized == true)
+		if not STATE.mainFrame or not STATE.miniFrame then return end
+		if STATE.minimized then
+			STATE.miniFrame.Position = STATE.mainFrame.Position
+			STATE.mainFrame.Visible = false
+			STATE.miniFrame.Visible = true
+		else
+			STATE.mainFrame.Position = STATE.miniFrame.Position
+			STATE.miniFrame.Visible = false
+			STATE.mainFrame.Visible = true
+		end
+	end
+
+	local function buildGui()
+		if STATE.screenGui and STATE.screenGui.Parent then return end
+		local parentGui = getGuiParent()
+		if not parentGui then
+			warn("[WhitelistChat] Không tìm thấy parent GUI")
+			return
+		end
+
+		local screenGui = Instance.new("ScreenGui")
+		screenGui.Name = "IsolatedWhitelistChatGui"
+		screenGui.ResetOnSpawn = false
+		screenGui.IgnoreGuiInset = true
+		screenGui.DisplayOrder = 1000
+		screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		screenGui.Enabled = STATE.enabled
+		screenGui.Parent = parentGui
+		STATE.screenGui = screenGui
+
+		local toggleBtn = Instance.new("TextButton")
+		toggleBtn.Name = "MailToggleButton"
+		toggleBtn.Parent = screenGui
+		toggleBtn.AnchorPoint = Vector2.new(0, 0.5)
+		toggleBtn.Position = UDim2.new(0, 14, 0.55, 0)
+		toggleBtn.Size = UDim2.new(0, 48, 0, 48)
+		toggleBtn.BackgroundColor3 = Color3.fromRGB(36, 39, 48)
+		toggleBtn.BackgroundTransparency = 0.1
+		toggleBtn.BorderSizePixel = 0
+		toggleBtn.Font = Enum.Font.GothamBold
+		toggleBtn.Text = "✉️"
+		toggleBtn.TextSize = 24
+		toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		toggleBtn.AutoButtonColor = true
+		Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(1, 0)
+
+		local btnStroke = Instance.new("UIStroke")
+		btnStroke.Color = Color3.fromRGB(114, 179, 255)
+		btnStroke.Thickness = 1.4
+		btnStroke.Transparency = 0.25
+		btnStroke.Parent = toggleBtn
+		STATE.toggleBtn = toggleBtn
+
+		local mainFrame = Instance.new("Frame")
+		mainFrame.Name = "WhitelistChatFrame"
+		mainFrame.Parent = screenGui
+		mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+		mainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+		mainFrame.Size = UDim2.new(0, 320, 0, 360)
+		mainFrame.BackgroundColor3 = Color3.fromRGB(26, 28, 34)
+		mainFrame.BackgroundTransparency = 0.08
+		mainFrame.BorderSizePixel = 0
+		mainFrame.Active = true
+		mainFrame.Visible = false
+		STATE.mainFrame = mainFrame
+		Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 12)
+
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Color3.fromRGB(114, 179, 255)
+		stroke.Thickness = 1.2
+		stroke.Transparency = 0.35
+		stroke.Parent = mainFrame
+
+		local header = Instance.new("Frame")
+		header.Name = "Header"
+		header.Parent = mainFrame
+		header.BackgroundTransparency = 1
+		header.Size = UDim2.new(1, 0, 0, 38)
+		header.Active = true
+
+		local title = Instance.new("TextLabel")
+		title.Parent = header
+		title.BackgroundTransparency = 1
+		title.Position = UDim2.new(0, 12, 0, 0)
+		title.Size = UDim2.new(1, -80, 1, 0)
+		title.Font = Enum.Font.GothamBold
+		title.Text = "Whitelist Chat"
+		title.TextSize = 14
+		title.TextColor3 = Color3.fromRGB(240, 244, 255)
+		title.TextXAlignment = Enum.TextXAlignment.Left
+
+		local minBtn = Instance.new("TextButton")
+		minBtn.Parent = header
+		minBtn.AnchorPoint = Vector2.new(1, 0.5)
+		minBtn.Position = UDim2.new(1, -40, 0.5, 0)
+		minBtn.Size = UDim2.new(0, 26, 0, 26)
+		minBtn.BackgroundColor3 = Color3.fromRGB(48, 52, 64)
+		minBtn.BorderSizePixel = 0
+		minBtn.Font = Enum.Font.GothamBold
+		minBtn.Text = "-"
+		minBtn.TextSize = 16
+		minBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 6)
+
+		local closeBtn = Instance.new("TextButton")
+		closeBtn.Parent = header
+		closeBtn.AnchorPoint = Vector2.new(1, 0.5)
+		closeBtn.Position = UDim2.new(1, -10, 0.5, 0)
+		closeBtn.Size = UDim2.new(0, 26, 0, 26)
+		closeBtn.BackgroundColor3 = Color3.fromRGB(48, 52, 64)
+		closeBtn.BorderSizePixel = 0
+		closeBtn.Font = Enum.Font.GothamBold
+		closeBtn.Text = "×"
+		closeBtn.TextSize = 16
+		closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
+
+		local miniFrame = Instance.new("Frame")
+		miniFrame.Name = "MiniWhitelistChat"
+		miniFrame.Parent = screenGui
+		miniFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+		miniFrame.Position = mainFrame.Position
+		miniFrame.Size = UDim2.new(0, 142, 0, 36)
+		miniFrame.BackgroundColor3 = Color3.fromRGB(36, 39, 48)
+		miniFrame.BackgroundTransparency = 0.08
+		miniFrame.BorderSizePixel = 0
+		miniFrame.Active = true
+		miniFrame.Visible = false
+		STATE.miniFrame = miniFrame
+		Instance.new("UICorner", miniFrame).CornerRadius = UDim.new(0, 10)
+
+		local miniStroke = Instance.new("UIStroke")
+		miniStroke.Color = Color3.fromRGB(114, 179, 255)
+		miniStroke.Thickness = 1.2
+		miniStroke.Transparency = 0.35
+		miniStroke.Parent = miniFrame
+
+		local miniLabel = Instance.new("TextLabel")
+		miniLabel.Parent = miniFrame
+		miniLabel.BackgroundTransparency = 1
+		miniLabel.Size = UDim2.new(1, 0, 1, 0)
+		miniLabel.Font = Enum.Font.GothamBold
+		miniLabel.Text = "✉️ Chat +"
+		miniLabel.TextSize = 13
+		miniLabel.TextColor3 = Color3.fromRGB(240, 244, 255)
+
+		local scrollFrame = Instance.new("ScrollingFrame")
+		scrollFrame.Name = "Messages"
+		scrollFrame.Parent = mainFrame
+		scrollFrame.BackgroundTransparency = 1
+		scrollFrame.Position = UDim2.new(0, 8, 0, 44)
+		scrollFrame.Size = UDim2.new(1, -16, 1, -92)
+		scrollFrame.BorderSizePixel = 0
+		scrollFrame.ScrollBarThickness = 4
+		scrollFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+		scrollFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+		STATE.scrollFrame = scrollFrame
+
+		local layout = Instance.new("UIListLayout")
+		layout.Parent = scrollFrame
+		layout.SortOrder = Enum.SortOrder.LayoutOrder
+		layout.Padding = UDim.new(0, 5)
+		STATE.layout = layout
+
+		local inputBar = Instance.new("Frame")
+		inputBar.Parent = mainFrame
+		inputBar.BackgroundTransparency = 1
+		inputBar.Position = UDim2.new(0, 8, 1, -40)
+		inputBar.Size = UDim2.new(1, -16, 0, 32)
+
+		local textBox = Instance.new("TextBox")
+		textBox.Parent = inputBar
+		textBox.Position = UDim2.new(0, 0, 0, 0)
+		textBox.Size = UDim2.new(1, -66, 1, 0)
+		textBox.BackgroundColor3 = Color3.fromRGB(42, 45, 55)
+		textBox.BorderSizePixel = 0
+		textBox.ClearTextOnFocus = false
+		textBox.Font = Enum.Font.Gotham
+		textBox.TextSize = 12
+		textBox.PlaceholderText = "Nhập tin nhắn..."
+		textBox.PlaceholderColor3 = Color3.fromRGB(150, 156, 172)
+		textBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+		textBox.TextXAlignment = Enum.TextXAlignment.Left
+		Instance.new("UICorner", textBox).CornerRadius = UDim.new(0, 7)
+
+		local boxPad = Instance.new("UIPadding")
+		boxPad.PaddingLeft = UDim.new(0, 8)
+		boxPad.PaddingRight = UDim.new(0, 8)
+		boxPad.Parent = textBox
+
+		local sendBtn = Instance.new("TextButton")
+		sendBtn.Parent = inputBar
+		sendBtn.AnchorPoint = Vector2.new(1, 0)
+		sendBtn.Position = UDim2.new(1, 0, 0, 0)
+		sendBtn.Size = UDim2.new(0, 58, 1, 0)
+		sendBtn.BackgroundColor3 = Color3.fromRGB(60, 120, 220)
+		sendBtn.BorderSizePixel = 0
+		sendBtn.Font = Enum.Font.GothamBold
+		sendBtn.Text = "Gửi"
+		sendBtn.TextSize = 12
+		sendBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		Instance.new("UICorner", sendBtn).CornerRadius = UDim.new(0, 7)
+
+		local function submitCurrentBox()
+			local content = textBox.Text
+			textBox.Text = ""
+			sendChatMessage(content)
+		end
+
+		table.insert(STATE.connections, sendBtn.Activated:Connect(submitCurrentBox))
+		table.insert(STATE.connections, textBox.FocusLost:Connect(function(enterPressed)
+			if enterPressed then submitCurrentBox() end
+		end))
+
+		table.insert(STATE.connections, minBtn.Activated:Connect(function()
+			applyMinimizeState(true)
+		end))
+
+		table.insert(STATE.connections, closeBtn.Activated:Connect(function()
+			STATE.panelVisible = false
+			STATE.minimized = false
+			mainFrame.Visible = false
+			miniFrame.Visible = false
+		end))
+
+		makeDraggable(toggleBtn, toggleBtn, function()
+			STATE.panelVisible = not STATE.panelVisible
+			if STATE.panelVisible then
+				applyMinimizeState(false)
+			else
+				mainFrame.Visible = false
+				miniFrame.Visible = false
+			end
+		end)
+
+		makeDraggable(header, mainFrame, nil)
+		makeDraggable(miniFrame, miniFrame, function()
+			applyMinimizeState(false)
+		end)
+	end
+
+	function WhitelistChatModule.SetSendBridge(fn)
+		STATE.customSendHandler = fn
+	end
+
+	function WhitelistChatModule.Enable()
+		local lp = getLocalPlayerSafe()
+		if not isWhitelistedPlayer(lp) then
+			return false
+		end
+		STATE.enabled = true
+		buildGui()
+		bindIncomingChatListeners()
+		if STATE.screenGui then
+			STATE.screenGui.Enabled = true
+		end
+		return true
+	end
+
+	function WhitelistChatModule.Destroy()
+		STATE.enabled = false
+		STATE.listenersBound = false
+		for _, conn in ipairs(STATE.connections) do
+			pcall(function() conn:Disconnect() end)
+		end
+		table.clear(STATE.connections)
+		if STATE.screenGui and STATE.screenGui.Parent then
+			STATE.screenGui:Destroy()
+		end
+		STATE.screenGui = nil
+		STATE.mainFrame = nil
+		STATE.miniFrame = nil
+		STATE.toggleBtn = nil
+		STATE.scrollFrame = nil
+		STATE.layout = nil
+	end
+end
+
+-- Tự bật khi dán trực tiếp vào executor (không cần return ở top-level)
+task.spawn(function()
+	WhitelistChatModule.Enable()
+end)
 -- ===================== HỆ THỐNG EVENT (CÔ LẬP) =====================
 local EventSummonModule = {}
 
