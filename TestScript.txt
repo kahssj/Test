@@ -6194,12 +6194,10 @@ local function ToggleMiaoShaUI()
         Message("Kill", "Đã mở giao diện đứng dậy", 2)
     end
 end
--- ===================== HỆ THỐNG CHAT WHITELIST (SỬA LỖI + SYNC + AVATAR) =====================
+-- ===================== HỆ THỐNG CHAT WHITELIST (NỘI BỘ + SYNC + AVATAR) =====================
 local WhitelistChatModule = {}
 
 do
-	
-	local TextChatService = game:GetService("TextChatService")
 	
 
 	local WHITELIST = {
@@ -6218,12 +6216,11 @@ do
 		["rmf93062"] = true,
 	}
 
-	local CHAT_PREFIX = "[WLCHAT]::"
-	local SYNC_REQ_PREFIX = "[WLCHAT_SYNC_REQ]::"
-	local SYNC_RES_PREFIX = "[WLCHAT_SYNC_RES]::"
 	local MAX_MESSAGES = 80
 	local SCROLL_THRESHOLD_ROWS = 5
-	local ROW_HEIGHT_ESTIMATE = 46
+	local ROW_HEIGHT_ESTIMATE = 48
+	local SYNC_REQ_TAG = "__WL_SYNC_REQ__"
+	local SYNC_RES_TAG = "__WL_SYNC_RES__"
 
 	local STATE = {
 		enabled = false,
@@ -6238,13 +6235,13 @@ do
 		layout = nil,
 		connections = {},
 		msgCount = 0,
-		seenMessageKeys = {},
+		seenMessageIds = {},
 		dailyHistory = {}, -- [dayKey] = { { id, sender, displayName, userId, text, ts } }
 		avatarCache = {}, -- [userId] = imageUrl
 		customSendHandler = nil,
 		customHistoryLoad = nil,
 		customHistorySave = nil,
-		syncRequested = false,
+		syncRequestedForDay = {},
 	}
 
 	local function getDayKey()
@@ -6292,7 +6289,9 @@ do
 		local plr = Players:FindFirstChild(senderName)
 		if plr then
 			userId = plr.UserId
-			displayName = displayName or plr.DisplayName
+			if not displayName or displayName == "" then
+				displayName = plr.DisplayName
+			end
 		end
 		if not displayName or displayName == "" then
 			displayName = senderName
@@ -6388,6 +6387,11 @@ do
 	local function recordDailyEntry(entry)
 		local dayKey = getDayKey()
 		STATE.dailyHistory[dayKey] = STATE.dailyHistory[dayKey] or {}
+		for _, existing in ipairs(STATE.dailyHistory[dayKey]) do
+			if existing.id == entry.id then
+				return
+			end
+		end
 		table.insert(STATE.dailyHistory[dayKey], entry)
 		if #STATE.dailyHistory[dayKey] > MAX_MESSAGES then
 			table.remove(STATE.dailyHistory[dayKey], 1)
@@ -6405,15 +6409,16 @@ do
 		local clean = tostring(text or ""):match("^%s*(.-)%s*$") or ""
 		if clean == "" then return end
 
+		local ts = tonumber(opts.ts) or os.time()
 		local msgId = opts.id
-		if not msgId then
-			local bucket = math.floor((opts.ts or os.time()) / 3)
+		if not msgId or msgId == "" then
+			local bucket = math.floor(ts / 3)
 			msgId = string.format("%s|%s|%d", senderName, clean, bucket)
 		end
-		if STATE.seenMessageKeys[msgId] then
+		if STATE.seenMessageIds[msgId] then
 			return
 		end
-		STATE.seenMessageKeys[msgId] = true
+		STATE.seenMessageIds[msgId] = true
 
 		local userId, displayName = resolvePlayerInfo(senderName, opts.userId, opts.displayName)
 		local entry = {
@@ -6422,7 +6427,7 @@ do
 			displayName = displayName,
 			userId = userId,
 			text = clean,
-			ts = opts.ts or os.time(),
+			ts = ts,
 		}
 
 		if not opts.fromHistory then
@@ -6492,7 +6497,6 @@ do
 		bodyLbl.TextWrapped = true
 		bodyLbl.Text = clean
 
-		-- Giữ tối đa MAX_MESSAGES hàng
 		local rows = {}
 		for _, ch in ipairs(STATE.scrollFrame:GetChildren()) do
 			if ch:IsA("Frame") and ch.Name:match("^MsgRow_") then
@@ -6518,34 +6522,10 @@ do
 		end)
 	end
 
-	local function sendRawChannelPayload(payload)
-		local lp = Players.LocalPlayer
+	local function dispatchInternalPacket(packet)
 		if typeof(STATE.customSendHandler) == "function" then
-			local ok = pcall(STATE.customSendHandler, lp and lp.Name or "", payload)
-			if ok then return true end
+			pcall(STATE.customSendHandler, packet)
 		end
-
-		local sent = false
-		pcall(function()
-			local channels = TextChatService:FindFirstChild("TextChannels")
-			local general = channels and channels:FindFirstChild("RBXGeneral")
-			if general and general:IsA("TextChannel") then
-				general:SendAsync(payload)
-				sent = true
-			end
-		end)
-
-		if not sent then
-			pcall(function()
-				local chatEvents = ReplicatedStorage:FindFirstChild("DefaultChatSystemChatEvents")
-				local sayMsg = chatEvents and chatEvents:FindFirstChild("SayMessageRequest")
-				if sayMsg and sayMsg:IsA("RemoteEvent") then
-					sayMsg:FireServer(payload, "All")
-					sent = true
-				end
-			end)
-		end
-		return sent
 	end
 
 	local function loadDailyHistory()
@@ -6581,62 +6561,78 @@ do
 		end
 	end
 
-	local function requestServerSync()
-		if STATE.syncRequested then return end
-		STATE.syncRequested = true
+	local function requestDailySyncIfNeeded()
+		local dayKey = getDayKey()
+		if STATE.syncRequestedForDay[dayKey] then return end
+		STATE.syncRequestedForDay[dayKey] = true
 		local lp = Players.LocalPlayer
 		if not lp then return end
-		sendRawChannelPayload(SYNC_REQ_PREFIX .. getDayKey() .. "|" .. lp.Name)
+		dispatchInternalPacket({
+			kind = SYNC_REQ_TAG,
+			dayKey = dayKey,
+			requester = lp.Name,
+		})
 	end
 
-	local function handleIncomingPayload(senderName, rawText)
-		if not STATE.enabled or not WHITELIST[senderName] then return end
-		local txt = tostring(rawText or "")
+	-- Dùng cho bridge nội bộ (không đụng chat game)
+	function WhitelistChatModule.ReceiveInternalPacket(packet)
+		if not STATE.enabled or type(packet) ~= "table" then return end
+		local kind = packet.kind
 
-		if txt:sub(1, #SYNC_REQ_PREFIX) == SYNC_REQ_PREFIX then
-			local rest = txt:sub(#SYNC_REQ_PREFIX + 1)
-			local reqDay, requester = rest:match("^([^|]+)|(.+)$")
+		if kind == SYNC_REQ_TAG then
+			local dayKey = tostring(packet.dayKey or "")
+			local requester = tostring(packet.requester or "")
 			local lp = Players.LocalPlayer
-			if reqDay == getDayKey() and lp and requester ~= lp.Name then
-				local list = STATE.dailyHistory[reqDay]
+			if dayKey == getDayKey() and lp and requester ~= lp.Name and WHITELIST[requester] then
+				local list = STATE.dailyHistory[dayKey]
 				if type(list) == "table" and #list > 0 then
 					local slice = {}
-					local startIdx = math.max(1, #list - 20)
+					local startIdx = math.max(1, #list - 30)
 					for i = startIdx, #list do
-						local e = list[i]
-						table.insert(slice, string.format("%s\t%s\t%d", e.sender, e.text:gsub("[\r\n\t]", " "), e.ts or 0))
+						table.insert(slice, list[i])
 					end
-					sendRawChannelPayload(SYNC_RES_PREFIX .. reqDay .. "||" .. table.concat(slice, "^^"))
+					dispatchInternalPacket({
+						kind = SYNC_RES_TAG,
+						dayKey = dayKey,
+						entries = slice,
+					})
 				end
 			end
 			return
 		end
 
-		if txt:sub(1, #SYNC_RES_PREFIX) == SYNC_RES_PREFIX then
-			local rest = txt:sub(#SYNC_RES_PREFIX + 1)
-			local resDay, packed = rest:match("^([^|]+)%|%|(.+)$")
-			if resDay == getDayKey() and packed then
-				for item in packed:gmatch("[^%^]+") do
-					local sName, sText, sTs = item:match("^([^\t]+)\t([^\t]*)\t?(%d*)$")
-					if sName and sText and WHITELIST[sName] then
-						appendChatMessage(sName, sText, {
-							ts = tonumber(sTs) or os.time(),
-							fromHistory = true,
-						})
-					end
+		if kind == SYNC_RES_TAG then
+			local dayKey = tostring(packet.dayKey or "")
+			if dayKey ~= getDayKey() or type(packet.entries) ~= "table" then return end
+			for _, entry in ipairs(packet.entries) do
+				if type(entry) == "table" and entry.sender and WHITELIST[entry.sender] then
+					appendChatMessage(entry.sender, entry.text, {
+						id = entry.id,
+						userId = entry.userId,
+						displayName = entry.displayName,
+						ts = entry.ts,
+						fromHistory = true,
+					})
 				end
 			end
 			return
 		end
 
-		if txt:sub(1, #CHAT_PREFIX) == CHAT_PREFIX then
-			local clean = txt:sub(#CHAT_PREFIX + 1)
-			appendChatMessage(senderName, clean, { ts = os.time() })
+		if kind == "CHAT" then
+			local sender = tostring(packet.sender or "")
+			if not WHITELIST[sender] then return end
+			appendChatMessage(sender, packet.text, {
+				id = packet.id,
+				userId = packet.userId,
+				displayName = packet.displayName,
+				ts = packet.ts,
+			})
 		end
 	end
 
-	function WhitelistChatModule.ReceiveExternalMessage(senderName, rawText)
-		handleIncomingPayload(senderName, rawText)
+	function WhitelistChatModule.ReceiveExternalMessage(senderName, rawText, opts)
+		if not STATE.enabled or not WHITELIST[senderName] then return end
+		appendChatMessage(senderName, rawText, opts)
 	end
 
 	local function sendChatMessage(text)
@@ -6645,48 +6641,50 @@ do
 		local clean = tostring(text or ""):match("^%s*(.-)%s*$") or ""
 		if clean == "" then return end
 
-		local msgId = string.format("%s_%d_%d", lp.Name, os.clock() * 1000, STATE.msgCount + 1)
-		-- Đánh dấu trước để khi channel echo lại sẽ không bị lặp
-		STATE.seenMessageKeys[msgId] = true
+		local ts = os.time()
+		local msgId = string.format("%s_%.3f_%d", lp.Name, os.clock(), STATE.msgCount + 1)
+
+		local packet = {
+			kind = "CHAT",
+			id = msgId,
+			sender = lp.Name,
+			displayName = lp.DisplayName,
+			userId = lp.UserId,
+			text = clean,
+			ts = ts,
+		}
+
+		-- Hiển thị nội bộ 1 lần duy nhất
 		appendChatMessage(lp.Name, clean, {
 			id = msgId,
 			userId = lp.UserId,
 			displayName = lp.DisplayName,
-			ts = os.time(),
+			ts = ts,
 		})
 
-		sendRawChannelPayload(CHAT_PREFIX .. clean)
+		-- Gửi qua kênh nội bộ (không gửi ra chat game)
+		dispatchInternalPacket(packet)
 	end
 
 	local function bindIncomingChatListeners()
 		if STATE.listenersBound then return end
 		STATE.listenersBound = true
 
-		pcall(function()
-			table.insert(STATE.connections, TextChatService.MessageReceived:Connect(function(msg)
-				if not STATE.enabled then return end
-				local senderName = msg.TextSource and msg.TextSource.Name or ""
-				local txt = msg.Text or ""
-				if txt:sub(1, 1) == "[" then
-					handleIncomingPayload(senderName, txt)
+		-- Tự phản hồi đồng bộ lịch sử trong ngày khi có người whitelist tham gia muộn trong server
+		table.insert(STATE.connections, Players.PlayerAdded:Connect(function(plr)
+			if not STATE.enabled then return end
+			if isWhitelistedPlayer(plr) then
+				local dayKey = getDayKey()
+				local list = STATE.dailyHistory[dayKey]
+				if type(list) == "table" and #list > 0 then
+					dispatchInternalPacket({
+						kind = SYNC_RES_TAG,
+						dayKey = dayKey,
+						entries = list,
+					})
 				end
-			end))
-		end)
-
-		pcall(function()
-			local chatEvents = ReplicatedStorage:FindFirstChild("DefaultChatSystemChatEvents")
-			local onMsg = chatEvents and chatEvents:FindFirstChild("OnMessageDoneFiltering")
-			if onMsg and onMsg:IsA("RemoteEvent") then
-				table.insert(STATE.connections, onMsg.OnClientEvent:Connect(function(msgData)
-					if not STATE.enabled or type(msgData) ~= "table" then return end
-					local senderName = tostring(msgData.FromSpeaker or "")
-					local txt = tostring(msgData.Message or "")
-					if txt:sub(1, 1) == "[" then
-						handleIncomingPayload(senderName, txt)
-					end
-				end))
 			end
-		end)
+		end))
 	end
 
 	local function applyMinimizeState(minimized)
@@ -6749,7 +6747,7 @@ do
 		mainFrame.Parent = screenGui
 		mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 		mainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
-		mainFrame.Size = UDim2.new(0, 336, 0, 336)
+		mainFrame.Size = UDim2.new(0, 336, 0, 344)
 		mainFrame.BackgroundColor3 = Color3.fromRGB(26, 28, 34)
 		mainFrame.BackgroundTransparency = 0.08
 		mainFrame.BorderSizePixel = 0
@@ -6870,7 +6868,7 @@ do
 		textBox.ClearTextOnFocus = false
 		textBox.Font = Enum.Font.Gotham
 		textBox.TextSize = 12
-		textBox.PlaceholderText = "Nhập tin nhắn..."
+		textBox.PlaceholderText = "Nhập tin nhắn nội bộ..."
 		textBox.PlaceholderColor3 = Color3.fromRGB(150, 156, 172)
 		textBox.TextColor3 = Color3.fromRGB(255, 255, 255)
 		textBox.TextXAlignment = Enum.TextXAlignment.Left
@@ -6950,7 +6948,7 @@ do
 		buildGui()
 		bindIncomingChatListeners()
 		loadDailyHistory()
-		requestServerSync()
+		requestDailySyncIfNeeded()
 		if STATE.screenGui then
 			STATE.screenGui.Enabled = true
 		end
@@ -6960,7 +6958,7 @@ do
 	function WhitelistChatModule.Destroy()
 		STATE.enabled = false
 		STATE.listenersBound = false
-		STATE.syncRequested = false
+		table.clear(STATE.syncRequestedForDay)
 		for _, conn in ipairs(STATE.connections) do
 			pcall(function() conn:Disconnect() end)
 		end
@@ -6977,6 +6975,7 @@ do
 	end
 end
 
+-- Tự bật khi dán trực tiếp vào executor (không cần return ở top-level)
 task.spawn(function()
 	WhitelistChatModule.Enable()
 end)
