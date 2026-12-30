@@ -690,6 +690,7 @@ end)()
 -- ===================== HỆ THỐNG EVENT (CÔ LẬP) =====================
 local EventSummonModule = {}
 
+
 local STATE = {
     panelVisible = false,
     minimized = false,
@@ -6071,6 +6072,7 @@ local function createPinControlPanel()
 end
 createPinControlPanel()
 
+local Players = game:GetService("Players")
 
 local gravityLockEnabled = false
 local gravityLockConnection = nil
@@ -6744,6 +6746,10 @@ local function ToggleMiaoShaUI()
 end
 
 -- ===================== HỆ THỐNG ESP =====================
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
 
 local espEnabled = false
 local panelVisible = false
