@@ -6194,7 +6194,7 @@ local function ToggleMiaoShaUI()
         Message("Kill", "Đã mở giao diện đứng dậy", 2)
     end
 end
--- ===================== HỆ THỐNG CHAT WHITELIST (SỬA LỖI) =====================
+-- ===================== HỆ THỐNG CHAT WHITELIST (SỬA LỖI + SYNC + AVATAR) =====================
 local WhitelistChatModule = {}
 
 do
@@ -6219,7 +6219,11 @@ do
 	}
 
 	local CHAT_PREFIX = "[WLCHAT]::"
-	local MAX_MESSAGES = 60
+	local SYNC_REQ_PREFIX = "[WLCHAT_SYNC_REQ]::"
+	local SYNC_RES_PREFIX = "[WLCHAT_SYNC_RES]::"
+	local MAX_MESSAGES = 80
+	local SCROLL_THRESHOLD_ROWS = 5
+	local ROW_HEIGHT_ESTIMATE = 46
 
 	local STATE = {
 		enabled = false,
@@ -6234,8 +6238,19 @@ do
 		layout = nil,
 		connections = {},
 		msgCount = 0,
+		seenMessageKeys = {},
+		dailyHistory = {}, -- [dayKey] = { { id, sender, displayName, userId, text, ts } }
+		avatarCache = {}, -- [userId] = imageUrl
 		customSendHandler = nil,
+		customHistoryLoad = nil,
+		customHistorySave = nil,
+		syncRequested = false,
 	}
+
+	local function getDayKey()
+		local dt = os.date("!*t")
+		return string.format("%04d-%02d-%02d", dt.year, dt.month, dt.day)
+	end
 
 	local function getLocalPlayerSafe()
 		local lp = Players.LocalPlayer
@@ -6269,6 +6284,59 @@ do
 			if CoreGui and CoreGui.Parent then parent = CoreGui end
 		end)
 		return parent
+	end
+
+	local function resolvePlayerInfo(senderName, explicitUserId, explicitDisplayName)
+		local userId = tonumber(explicitUserId) or 0
+		local displayName = explicitDisplayName
+		local plr = Players:FindFirstChild(senderName)
+		if plr then
+			userId = plr.UserId
+			displayName = displayName or plr.DisplayName
+		end
+		if not displayName or displayName == "" then
+			displayName = senderName
+		end
+		if userId == 0 then
+			pcall(function()
+				userId = Players:GetUserIdFromNameAsync(senderName)
+			end)
+		end
+		return userId, displayName
+	end
+
+	local function fetchAvatarAsync(userId, imageLabel)
+		if not userId or userId <= 0 or not imageLabel then return end
+		if STATE.avatarCache[userId] then
+			imageLabel.Image = STATE.avatarCache[userId]
+			return
+		end
+		task.spawn(function()
+			local url = nil
+			pcall(function()
+				local content, isReady = Players:GetUserThumbnailAsync(
+					userId,
+					Enum.ThumbnailType.HeadShot,
+					Enum.ThumbnailSize.Size48x48
+				)
+				if isReady and content then
+					url = content
+				end
+			end)
+			if url then
+				STATE.avatarCache[userId] = url
+				if imageLabel and imageLabel.Parent then
+					imageLabel.Image = url
+				end
+			end
+		end)
+	end
+
+	local function updateScrollState()
+		if not STATE.scrollFrame then return end
+		local shouldScroll = STATE.msgCount > SCROLL_THRESHOLD_ROWS
+		STATE.scrollFrame.ScrollingEnabled = shouldScroll
+		STATE.scrollFrame.ScrollBarThickness = shouldScroll and 4 or 0
 	end
 
 	local function makeDraggable(handle, target, onTapCallback)
@@ -6317,79 +6385,144 @@ do
 		end))
 	end
 
-	local function appendChatMessage(senderName, text)
+	local function recordDailyEntry(entry)
+		local dayKey = getDayKey()
+		STATE.dailyHistory[dayKey] = STATE.dailyHistory[dayKey] or {}
+		table.insert(STATE.dailyHistory[dayKey], entry)
+		if #STATE.dailyHistory[dayKey] > MAX_MESSAGES then
+			table.remove(STATE.dailyHistory[dayKey], 1)
+		end
+		if typeof(STATE.customHistorySave) == "function" then
+			pcall(STATE.customHistorySave, dayKey, entry)
+		end
+	end
+
+	local function appendChatMessage(senderName, text, opts)
+		opts = opts or {}
 		if not STATE.scrollFrame or not STATE.layout then return end
 		if not WHITELIST[senderName] then return end
 
+		local clean = tostring(text or ""):match("^%s*(.-)%s*$") or ""
+		if clean == "" then return end
+
+		local msgId = opts.id
+		if not msgId then
+			local bucket = math.floor((opts.ts or os.time()) / 3)
+			msgId = string.format("%s|%s|%d", senderName, clean, bucket)
+		end
+		if STATE.seenMessageKeys[msgId] then
+			return
+		end
+		STATE.seenMessageKeys[msgId] = true
+
+		local userId, displayName = resolvePlayerInfo(senderName, opts.userId, opts.displayName)
+		local entry = {
+			id = msgId,
+			sender = senderName,
+			displayName = displayName,
+			userId = userId,
+			text = clean,
+			ts = opts.ts or os.time(),
+		}
+
+		if not opts.fromHistory then
+			recordDailyEntry(entry)
+		end
+
 		STATE.msgCount += 1
 
-		local item = Instance.new("TextLabel")
-		item.Name = "Msg_" .. tostring(STATE.msgCount)
-		item.LayoutOrder = STATE.msgCount
-		item.Parent = STATE.scrollFrame
-		item.BackgroundColor3 = Color3.fromRGB(39, 41, 49)
-		item.BackgroundTransparency = 0.25
-		item.BorderSizePixel = 0
-		item.Size = UDim2.new(1, -6, 0, 0)
-		item.AutomaticSize = Enum.AutomaticSize.Y
-		item.Font = Enum.Font.Gotham
-		item.TextSize = 12
-		item.TextColor3 = Color3.fromRGB(238, 240, 246)
-		item.TextXAlignment = Enum.TextXAlignment.Left
-		item.TextYAlignment = Enum.TextYAlignment.Top
-		item.TextWrapped = true
-		item.RichText = true
-		item.Text = string.format('<b><font color="#72B3FF">%s</font>:</b> %s', senderName, text)
+		local row = Instance.new("Frame")
+		row.Name = "MsgRow_" .. tostring(STATE.msgCount)
+		row.LayoutOrder = STATE.msgCount
+		row.Parent = STATE.scrollFrame
+		row.BackgroundColor3 = Color3.fromRGB(39, 41, 49)
+		row.BackgroundTransparency = 0.25
+		row.BorderSizePixel = 0
+		row.Size = UDim2.new(1, -6, 0, 0)
+		row.AutomaticSize = Enum.AutomaticSize.Y
+		Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
 
-		local pad = Instance.new("UIPadding")
-		pad.PaddingTop = UDim.new(0, 5)
-		pad.PaddingBottom = UDim.new(0, 5)
-		pad.PaddingLeft = UDim.new(0, 8)
-		pad.PaddingRight = UDim.new(0, 8)
-		pad.Parent = item
-		Instance.new("UICorner", item).CornerRadius = UDim.new(0, 6)
+		local rowPad = Instance.new("UIPadding")
+		rowPad.PaddingTop = UDim.new(0, 6)
+		rowPad.PaddingBottom = UDim.new(0, 6)
+		rowPad.PaddingLeft = UDim.new(0, 7)
+		rowPad.PaddingRight = UDim.new(0, 8)
+		rowPad.Parent = row
 
-		local labels = {}
+		local avatar = Instance.new("ImageLabel")
+		avatar.Name = "Avatar"
+		avatar.Parent = row
+		avatar.Size = UDim2.new(0, 30, 0, 30)
+		avatar.Position = UDim2.new(0, 0, 0, 1)
+		avatar.BackgroundColor3 = Color3.fromRGB(52, 56, 68)
+		avatar.BorderSizePixel = 0
+		avatar.Image = ""
+		Instance.new("UICorner", avatar).CornerRadius = UDim.new(1, 0)
+		fetchAvatarAsync(userId, avatar)
+
+		local textCol = Instance.new("Frame")
+		textCol.Parent = row
+		textCol.BackgroundTransparency = 1
+		textCol.Position = UDim2.new(0, 38, 0, 0)
+		textCol.Size = UDim2.new(1, -38, 0, 0)
+		textCol.AutomaticSize = Enum.AutomaticSize.Y
+
+		local nameLbl = Instance.new("TextLabel")
+		nameLbl.Parent = textCol
+		nameLbl.BackgroundTransparency = 1
+		nameLbl.Size = UDim2.new(1, 0, 0, 16)
+		nameLbl.Font = Enum.Font.GothamBold
+		nameLbl.TextSize = 12
+		nameLbl.TextColor3 = Color3.fromRGB(114, 179, 255)
+		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+		nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		nameLbl.Text = string.format("%s (@%s)", displayName, senderName)
+
+		local bodyLbl = Instance.new("TextLabel")
+		bodyLbl.Parent = textCol
+		bodyLbl.BackgroundTransparency = 1
+		bodyLbl.Position = UDim2.new(0, 0, 0, 16)
+		bodyLbl.Size = UDim2.new(1, 0, 0, 0)
+		bodyLbl.AutomaticSize = Enum.AutomaticSize.Y
+		bodyLbl.Font = Enum.Font.Gotham
+		bodyLbl.TextSize = 12
+		bodyLbl.TextColor3 = Color3.fromRGB(238, 240, 246)
+		bodyLbl.TextXAlignment = Enum.TextXAlignment.Left
+		bodyLbl.TextYAlignment = Enum.TextYAlignment.Top
+		bodyLbl.TextWrapped = true
+		bodyLbl.Text = clean
+
+		-- Giữ tối đa MAX_MESSAGES hàng
+		local rows = {}
 		for _, ch in ipairs(STATE.scrollFrame:GetChildren()) do
-			if ch:IsA("TextLabel") then table.insert(labels, ch) end
+			if ch:IsA("Frame") and ch.Name:match("^MsgRow_") then
+				table.insert(rows, ch)
+			end
 		end
-		table.sort(labels, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
-		while #labels > MAX_MESSAGES do
-			table.remove(labels, 1):Destroy()
+		table.sort(rows, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
+		while #rows > MAX_MESSAGES do
+			table.remove(rows, 1):Destroy()
+			STATE.msgCount = math.max(0, STATE.msgCount - 1)
 		end
+
+		updateScrollState()
 
 		task.defer(function()
 			if STATE.scrollFrame and STATE.layout then
-				STATE.scrollFrame.CanvasPosition = Vector2.new(0, STATE.layout.AbsoluteContentSize.Y + 40)
+				local contentY = STATE.layout.AbsoluteContentSize.Y
+				STATE.scrollFrame.CanvasSize = UDim2.new(0, 0, 0, math.max(contentY + 8, SCROLL_THRESHOLD_ROWS * ROW_HEIGHT_ESTIMATE))
+				if STATE.msgCount > SCROLL_THRESHOLD_ROWS then
+					STATE.scrollFrame.CanvasPosition = Vector2.new(0, math.max(0, contentY - STATE.scrollFrame.AbsoluteWindowSize.Y))
+				end
 			end
 		end)
 	end
 
-	function WhitelistChatModule.ReceiveExternalMessage(senderName, rawText)
-		if not STATE.enabled or not WHITELIST[senderName] then return end
-		local clean = tostring(rawText or "")
-		if clean:sub(1, #CHAT_PREFIX) == CHAT_PREFIX then
-			clean = clean:sub(#CHAT_PREFIX + 1)
-		end
-		clean = clean:match("^%s*(.-)%s*$") or ""
-		if clean == "" then return end
-		appendChatMessage(senderName, clean)
-	end
-
-	local function sendChatMessage(text)
+	local function sendRawChannelPayload(payload)
 		local lp = Players.LocalPlayer
-		if not isWhitelistedPlayer(lp) then return end
-		local clean = tostring(text or ""):match("^%s*(.-)%s*$") or ""
-		if clean == "" then return end
-
-		local payload = CHAT_PREFIX .. clean
-
 		if typeof(STATE.customSendHandler) == "function" then
-			local ok = pcall(STATE.customSendHandler, lp.Name, clean, payload)
-			if ok then
-				appendChatMessage(lp.Name, clean)
-				return
-			end
+			local ok = pcall(STATE.customSendHandler, lp and lp.Name or "", payload)
+			if ok then return true end
 		end
 
 		local sent = false
@@ -6408,11 +6541,121 @@ do
 				local sayMsg = chatEvents and chatEvents:FindFirstChild("SayMessageRequest")
 				if sayMsg and sayMsg:IsA("RemoteEvent") then
 					sayMsg:FireServer(payload, "All")
+					sent = true
 				end
 			end)
 		end
+		return sent
+	end
 
-		appendChatMessage(lp.Name, clean)
+	local function loadDailyHistory()
+		local dayKey = getDayKey()
+		if typeof(STATE.customHistoryLoad) == "function" then
+			local ok, list = pcall(STATE.customHistoryLoad, dayKey)
+			if ok and type(list) == "table" then
+				for _, entry in ipairs(list) do
+					if type(entry) == "table" and entry.sender and entry.text then
+						appendChatMessage(entry.sender, entry.text, {
+							id = entry.id,
+							userId = entry.userId,
+							displayName = entry.displayName,
+							ts = entry.ts,
+							fromHistory = true,
+						})
+					end
+				end
+			end
+		end
+
+		local localList = STATE.dailyHistory[dayKey]
+		if type(localList) == "table" then
+			for _, entry in ipairs(localList) do
+				appendChatMessage(entry.sender, entry.text, {
+					id = entry.id,
+					userId = entry.userId,
+					displayName = entry.displayName,
+					ts = entry.ts,
+					fromHistory = true,
+				})
+			end
+		end
+	end
+
+	local function requestServerSync()
+		if STATE.syncRequested then return end
+		STATE.syncRequested = true
+		local lp = Players.LocalPlayer
+		if not lp then return end
+		sendRawChannelPayload(SYNC_REQ_PREFIX .. getDayKey() .. "|" .. lp.Name)
+	end
+
+	local function handleIncomingPayload(senderName, rawText)
+		if not STATE.enabled or not WHITELIST[senderName] then return end
+		local txt = tostring(rawText or "")
+
+		if txt:sub(1, #SYNC_REQ_PREFIX) == SYNC_REQ_PREFIX then
+			local rest = txt:sub(#SYNC_REQ_PREFIX + 1)
+			local reqDay, requester = rest:match("^([^|]+)|(.+)$")
+			local lp = Players.LocalPlayer
+			if reqDay == getDayKey() and lp and requester ~= lp.Name then
+				local list = STATE.dailyHistory[reqDay]
+				if type(list) == "table" and #list > 0 then
+					local slice = {}
+					local startIdx = math.max(1, #list - 20)
+					for i = startIdx, #list do
+						local e = list[i]
+						table.insert(slice, string.format("%s\t%s\t%d", e.sender, e.text:gsub("[\r\n\t]", " "), e.ts or 0))
+					end
+					sendRawChannelPayload(SYNC_RES_PREFIX .. reqDay .. "||" .. table.concat(slice, "^^"))
+				end
+			end
+			return
+		end
+
+		if txt:sub(1, #SYNC_RES_PREFIX) == SYNC_RES_PREFIX then
+			local rest = txt:sub(#SYNC_RES_PREFIX + 1)
+			local resDay, packed = rest:match("^([^|]+)%|%|(.+)$")
+			if resDay == getDayKey() and packed then
+				for item in packed:gmatch("[^%^]+") do
+					local sName, sText, sTs = item:match("^([^\t]+)\t([^\t]*)\t?(%d*)$")
+					if sName and sText and WHITELIST[sName] then
+						appendChatMessage(sName, sText, {
+							ts = tonumber(sTs) or os.time(),
+							fromHistory = true,
+						})
+					end
+				end
+			end
+			return
+		end
+
+		if txt:sub(1, #CHAT_PREFIX) == CHAT_PREFIX then
+			local clean = txt:sub(#CHAT_PREFIX + 1)
+			appendChatMessage(senderName, clean, { ts = os.time() })
+		end
+	end
+
+	function WhitelistChatModule.ReceiveExternalMessage(senderName, rawText)
+		handleIncomingPayload(senderName, rawText)
+	end
+
+	local function sendChatMessage(text)
+		local lp = Players.LocalPlayer
+		if not isWhitelistedPlayer(lp) then return end
+		local clean = tostring(text or ""):match("^%s*(.-)%s*$") or ""
+		if clean == "" then return end
+
+		local msgId = string.format("%s_%d_%d", lp.Name, os.clock() * 1000, STATE.msgCount + 1)
+		-- Đánh dấu trước để khi channel echo lại sẽ không bị lặp
+		STATE.seenMessageKeys[msgId] = true
+		appendChatMessage(lp.Name, clean, {
+			id = msgId,
+			userId = lp.UserId,
+			displayName = lp.DisplayName,
+			ts = os.time(),
+		})
+
+		sendRawChannelPayload(CHAT_PREFIX .. clean)
 	end
 
 	local function bindIncomingChatListeners()
@@ -6424,8 +6667,8 @@ do
 				if not STATE.enabled then return end
 				local senderName = msg.TextSource and msg.TextSource.Name or ""
 				local txt = msg.Text or ""
-				if txt:sub(1, #CHAT_PREFIX) == CHAT_PREFIX then
-					WhitelistChatModule.ReceiveExternalMessage(senderName, txt)
+				if txt:sub(1, 1) == "[" then
+					handleIncomingPayload(senderName, txt)
 				end
 			end))
 		end)
@@ -6438,8 +6681,8 @@ do
 					if not STATE.enabled or type(msgData) ~= "table" then return end
 					local senderName = tostring(msgData.FromSpeaker or "")
 					local txt = tostring(msgData.Message or "")
-					if txt:sub(1, #CHAT_PREFIX) == CHAT_PREFIX then
-						WhitelistChatModule.ReceiveExternalMessage(senderName, txt)
+					if txt:sub(1, 1) == "[" then
+						handleIncomingPayload(senderName, txt)
 					end
 				end))
 			end
@@ -6506,7 +6749,7 @@ do
 		mainFrame.Parent = screenGui
 		mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 		mainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
-		mainFrame.Size = UDim2.new(0, 320, 0, 360)
+		mainFrame.Size = UDim2.new(0, 336, 0, 336)
 		mainFrame.BackgroundColor3 = Color3.fromRGB(26, 28, 34)
 		mainFrame.BackgroundTransparency = 0.08
 		mainFrame.BorderSizePixel = 0
@@ -6601,9 +6844,9 @@ do
 		scrollFrame.Position = UDim2.new(0, 8, 0, 44)
 		scrollFrame.Size = UDim2.new(1, -16, 1, -92)
 		scrollFrame.BorderSizePixel = 0
-		scrollFrame.ScrollBarThickness = 4
-		scrollFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
-		scrollFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+		scrollFrame.ScrollBarThickness = 0
+		scrollFrame.ScrollingEnabled = false
+		scrollFrame.CanvasSize = UDim2.new(0, 0, 0, SCROLL_THRESHOLD_ROWS * ROW_HEIGHT_ESTIMATE)
 		STATE.scrollFrame = scrollFrame
 
 		local layout = Instance.new("UIListLayout")
@@ -6693,6 +6936,11 @@ do
 		STATE.customSendHandler = fn
 	end
 
+	function WhitelistChatModule.SetHistoryHandlers(loadFn, saveFn)
+		STATE.customHistoryLoad = loadFn
+		STATE.customHistorySave = saveFn
+	end
+
 	function WhitelistChatModule.Enable()
 		local lp = getLocalPlayerSafe()
 		if not isWhitelistedPlayer(lp) then
@@ -6701,6 +6949,8 @@ do
 		STATE.enabled = true
 		buildGui()
 		bindIncomingChatListeners()
+		loadDailyHistory()
+		requestServerSync()
 		if STATE.screenGui then
 			STATE.screenGui.Enabled = true
 		end
@@ -6710,6 +6960,7 @@ do
 	function WhitelistChatModule.Destroy()
 		STATE.enabled = false
 		STATE.listenersBound = false
+		STATE.syncRequested = false
 		for _, conn in ipairs(STATE.connections) do
 			pcall(function() conn:Disconnect() end)
 		end
@@ -6726,7 +6977,6 @@ do
 	end
 end
 
--- Tự bật khi dán trực tiếp vào executor (không cần return ở top-level)
 task.spawn(function()
 	WhitelistChatModule.Enable()
 end)
