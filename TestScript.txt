@@ -6618,9 +6618,9 @@ local function createESPPanel()
     mainFrame.Parent = screenGui
     mainFrame.AnchorPoint = Vector2.new(1, 0)
     mainFrame.Position = UDim2.new(1, -20, 0.24, 0)
-    mainFrame.Size = UDim2.new(0.15, 0, 0.3, 0)
+    mainFrame.Size = UDim2.new(0, 264, 0, 238)
     mainFrame.BackgroundColor3 = Color3.fromRGB(36, 36, 38)
-    mainFrame.BackgroundTransparency = 0.9 -- Đã sửa từ 0,9 thành 0.9
+    mainFrame.BackgroundTransparency = 0.9
     mainFrame.BorderSizePixel = 0
     mainFrame.Active = true
 
@@ -6742,6 +6742,7 @@ local function createESPPanel()
     scrollFrame.ScrollBarImageColor3 = Color3.fromRGB(155, 155, 162)
     scrollFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
     scrollFrame.ScrollingDirection = Enum.ScrollingDirection.Y
+    scrollFrame.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
 
     local listLayout = Instance.new("UIListLayout")
     listLayout.Parent = scrollFrame
@@ -6749,7 +6750,7 @@ local function createESPPanel()
     listLayout.Padding = UDim.new(0, 0)
 
     local rowHeight = 38
-    local maxVisibleRows = 3
+    local maxVisibleRows = 4
 
     -- Bảng thu gọn
     local miniFrame = Instance.new("Frame")
@@ -6783,7 +6784,7 @@ local function createESPPanel()
     miniHitArea.Text = "+"
     miniHitArea.TextColor3 = Color3.fromRGB(245, 245, 248)
     miniHitArea.TextSize = 18
-    miniHitArea.Active = false -- Tắt Active để không chặn sự kiện kéo/click của miniFrame
+    miniHitArea.Active = false
 
     refreshPlayerListUI = function()
         if not espUI or not espUI.Parent then return end
@@ -6897,6 +6898,11 @@ local function createESPPanel()
 
         local totalContentHeight = count * rowHeight
         scrollFrame.CanvasSize = UDim2.new(0, 0, 0, totalContentHeight)
+
+        local visibleRows = math.min(count, maxVisibleRows)
+        local desiredHeight = 86 + (visibleRows * rowHeight)
+        mainFrame.Size = UDim2.new(0, 264, 0, math.max(desiredHeight, 124))
+
         if count > maxVisibleRows then
             scrollFrame.ScrollingEnabled = true
             scrollFrame.ScrollBarThickness = 4
@@ -6963,9 +6969,7 @@ local function createESPPanel()
         setMinimizedState(true)
     end)
 
-    -- Kéo thả bảng ESP khi mở (kéo bằng thanh tiêu đề header)
     makeDraggable(header, mainFrame, nil)
-    -- Kéo thả hoặc bấm vào bảng thu gọn để mở lại bình thường
     makeDraggable(miniFrame, miniFrame, function()
         setMinimizedState(false)
     end)
