@@ -6194,7 +6194,7 @@ local function ToggleMiaoShaUI()
         Message("Kill", "Đã mở giao diện đứng dậy", 2)
     end
 end
--- ===================== HỆ THỐNG CHAT WHITELIST (CÔ LẬP) =====================
+-- ===================== HỆ THỐNG CHAT WHITELIST (SỬA LỖI + SYNC + AVATAR) =====================
 local WhitelistChatModule = {}
 
 do
@@ -6217,8 +6217,8 @@ do
 	}
 
 	local CHAT_PREFIX = "[WLCHAT]::"
-	local SYNC_REQ_PREFIX = "[WLSYNC_REQ]::"
-	local SYNC_RES_PREFIX = "[WLSYNC_RES]::"
+	local SYNC_REQ_PREFIX = "[WLCHAT_SYNC_REQ]::"
+	local SYNC_RES_PREFIX = "[WLCHAT_SYNC_RES]::"
 	local MAX_MESSAGES = 80
 	local SCROLL_THRESHOLD_ROWS = 5
 	local ROW_HEIGHT_ESTIMATE = 44
@@ -6236,13 +6236,13 @@ do
 		layout = nil,
 		connections = {},
 		msgCount = 0,
-		seenIds = {},
-		dailyHistory = {}, -- [dayKey] = { entries }
+		seenMessageKeys = {},
+		dailyHistory = {}, -- [dayKey] = { { id, sender, displayName, userId, text, ts } }
 		avatarCache = {}, -- [userId] = imageUrl
 		customSendHandler = nil,
 		customHistoryLoad = nil,
 		customHistorySave = nil,
-		syncRequestedDay = {},
+		syncRequested = false,
 	}
 
 	local function getDayKey()
@@ -6288,16 +6288,10 @@ do
 		local cam = workspace.CurrentCamera
 		local vx = cam and cam.ViewportSize.X or 1280
 		local dpi = 96
-		pcall(function()
-			if GuiService and GuiService.GetResolutionScale then
-				-- Giữ fallback 96 DPI cho môi trường executor
-			end
-		end)
-		local estimatedInches = vx / dpi
-		return estimatedInches > 10 or vx >= 1366
+		return (vx / dpi) > 10 or vx >= 1366
 	end
 
-	local function getDefaultPanelPosition()
+	local function getDefaultPanelLayout()
 		if isLargeScreenOver10Inch() then
 			return UDim2.new(1, -14, 0, 14), Vector2.new(1, 0)
 		end
@@ -6419,8 +6413,8 @@ do
 	local function recordDailyEntry(entry)
 		local dayKey = getDayKey()
 		STATE.dailyHistory[dayKey] = STATE.dailyHistory[dayKey] or {}
-		for _, item in ipairs(STATE.dailyHistory[dayKey]) do
-			if item.id == entry.id then
+		for _, existing in ipairs(STATE.dailyHistory[dayKey]) do
+			if existing.id == entry.id then
 				return
 			end
 		end
@@ -6444,12 +6438,15 @@ do
 		local ts = tonumber(opts.ts) or os.time()
 		local msgId = opts.id
 		if not msgId or msgId == "" then
-			msgId = string.format("%s|%s|%d", senderName, clean, math.floor(ts / 3))
+			local bucket = math.floor(ts / 3)
+			msgId = string.format("%s|%s|%d", senderName, clean, bucket)
 		end
-		if STATE.seenIds[msgId] then
+		local contentKey = string.format("%s|%s|%d", senderName, clean, math.floor(ts / 2))
+		if STATE.seenMessageKeys[msgId] or STATE.seenMessageKeys[contentKey] then
 			return
 		end
-		STATE.seenIds[msgId] = true
+		STATE.seenMessageKeys[msgId] = true
+		STATE.seenMessageKeys[contentKey] = true
 
 		local userId, displayName = resolvePlayerInfo(senderName, opts.userId, opts.displayName)
 		local entry = {
@@ -6476,7 +6473,7 @@ do
 		row.BorderSizePixel = 0
 		row.Size = UDim2.new(1, -6, 0, 0)
 		row.AutomaticSize = Enum.AutomaticSize.Y
-		Instance.new("UICorner", row).CornerRadius = UDim.new(0, 7)
+		Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
 
 		local rowPad = Instance.new("UIPadding")
 		rowPad.PaddingTop = UDim.new(0, 5)
@@ -6529,6 +6526,7 @@ do
 		bodyLbl.TextWrapped = true
 		bodyLbl.Text = clean
 
+		-- Giữ tối đa MAX_MESSAGES hàng
 		local rows = {}
 		for _, ch in ipairs(STATE.scrollFrame:GetChildren()) do
 			if ch:IsA("Frame") and ch.Name:match("^MsgRow_") then
@@ -6554,10 +6552,16 @@ do
 		end)
 	end
 
-	local function sendGameWhisper(targetDisplayName, payload)
-		local sent = false
+	local function sendWhisperCommand(targetDisplayName, payload)
+		local lp = Players.LocalPlayer
 		local cmd = string.format("/w %s %s", targetDisplayName, payload)
 
+		if typeof(STATE.customSendHandler) == "function" then
+			local ok = pcall(STATE.customSendHandler, lp and lp.Name or "", cmd, targetDisplayName)
+			if ok then return true end
+		end
+
+		local sent = false
 		pcall(function()
 			local channels = TextChatService:FindFirstChild("TextChannels")
 			local general = channels and channels:FindFirstChild("RBXGeneral")
@@ -6584,59 +6588,6 @@ do
 		local txt = tostring(rawText or "")
 		txt = txt:gsub("^/w%s+%S+%s+", "")
 		return txt
-	end
-
-	local function handleIncomingText(senderName, rawText)
-		if not STATE.enabled or not WHITELIST[senderName] then return end
-		local txt = stripWhisperPrefix(rawText)
-
-		if txt:sub(1, #SYNC_REQ_PREFIX) == SYNC_REQ_PREFIX then
-			local reqDay = txt:sub(#SYNC_REQ_PREFIX + 1)
-			if reqDay == getDayKey() then
-				local list = STATE.dailyHistory[reqDay]
-				if type(list) == "table" and #list > 0 then
-					local slice = {}
-					local startIdx = math.max(1, #list - 12)
-					for i = startIdx, #list do
-						local e = list[i]
-						table.insert(slice, string.format("%s|%s|%d", e.sender, e.text:gsub("[|;]", " "), e.ts or 0))
-					end
-					local payload = SYNC_RES_PREFIX .. reqDay .. "#" .. table.concat(slice, ";")
-					local peers = getWhitelistedPeersInServer()
-					for _, peer in ipairs(peers) do
-						sendGameWhisper(peer.DisplayName, payload)
-					end
-				end
-			end
-			return
-		end
-
-		if txt:sub(1, #SYNC_RES_PREFIX) == SYNC_RES_PREFIX then
-			local rest = txt:sub(#SYNC_RES_PREFIX + 1)
-			local resDay, packed = rest:match("^([^#]+)#(.+)$")
-			if resDay == getDayKey() and packed then
-				for item in packed:gmatch("[^;]+") do
-					local sName, sText, sTs = item:match("^([^|]+)|([^|]*)|?(%d*)$")
-					if sName and sText and WHITELIST[sName] then
-						appendChatMessage(sName, sText, {
-							ts = tonumber(sTs) or os.time(),
-							fromHistory = true,
-						})
-					end
-				end
-			end
-			return
-		end
-
-		if txt:sub(1, #CHAT_PREFIX) == CHAT_PREFIX then
-			local clean = txt:sub(#CHAT_PREFIX + 1)
-			appendChatMessage(senderName, clean, { ts = os.time() })
-		end
-	end
-
-	function WhitelistChatModule.ReceiveExternalMessage(senderName, rawText, opts)
-		if not STATE.enabled or not WHITELIST[senderName] then return end
-		appendChatMessage(senderName, stripWhisperPrefix(rawText), opts)
 	end
 
 	local function loadDailyHistory()
@@ -6672,14 +6623,69 @@ do
 		end
 	end
 
-	local function requestDailySync()
-		local dayKey = getDayKey()
-		if STATE.syncRequestedDay[dayKey] then return end
-		STATE.syncRequestedDay[dayKey] = true
+	local function requestServerSync()
+		if STATE.syncRequested then return end
+		STATE.syncRequested = true
+		local lp = Players.LocalPlayer
+		if not lp then return end
 		local peers = getWhitelistedPeersInServer()
 		for _, peer in ipairs(peers) do
-			sendGameWhisper(peer.DisplayName, SYNC_REQ_PREFIX .. dayKey)
+			sendWhisperCommand(peer.DisplayName, SYNC_REQ_PREFIX .. getDayKey() .. "|" .. lp.Name)
 		end
+	end
+
+	local function handleIncomingPayload(senderName, rawText)
+		if not STATE.enabled or not WHITELIST[senderName] then return end
+		local txt = stripWhisperPrefix(rawText)
+
+		if txt:sub(1, #SYNC_REQ_PREFIX) == SYNC_REQ_PREFIX then
+			local rest = txt:sub(#SYNC_REQ_PREFIX + 1)
+			local reqDay, requester = rest:match("^([^|]+)|(.+)$")
+			local lp = Players.LocalPlayer
+			if reqDay == getDayKey() and lp and requester ~= lp.Name then
+				local list = STATE.dailyHistory[reqDay]
+				if type(list) == "table" and #list > 0 then
+					local slice = {}
+					local startIdx = math.max(1, #list - 20)
+					for i = startIdx, #list do
+						local e = list[i]
+						table.insert(slice, string.format("%s\t%s\t%d", e.sender, e.text:gsub("[\r\n\t]", " "), e.ts or 0))
+					end
+					local payload = SYNC_RES_PREFIX .. reqDay .. "||" .. table.concat(slice, "^^")
+					local requesterPlr = Players:FindFirstChild(requester)
+					if requesterPlr then
+						sendWhisperCommand(requesterPlr.DisplayName, payload)
+					end
+				end
+			end
+			return
+		end
+
+		if txt:sub(1, #SYNC_RES_PREFIX) == SYNC_RES_PREFIX then
+			local rest = txt:sub(#SYNC_RES_PREFIX + 1)
+			local resDay, packed = rest:match("^([^|]+)%|%|(.+)$")
+			if resDay == getDayKey() and packed then
+				for item in packed:gmatch("[^%^]+") do
+					local sName, sText, sTs = item:match("^([^\t]+)\t([^\t]*)\t?(%d*)$")
+					if sName and sText and WHITELIST[sName] then
+						appendChatMessage(sName, sText, {
+							ts = tonumber(sTs) or os.time(),
+							fromHistory = true,
+						})
+					end
+				end
+			end
+			return
+		end
+
+		if txt:sub(1, #CHAT_PREFIX) == CHAT_PREFIX then
+			local clean = txt:sub(#CHAT_PREFIX + 1)
+			appendChatMessage(senderName, clean, { ts = os.time() })
+		end
+	end
+
+	function WhitelistChatModule.ReceiveExternalMessage(senderName, rawText)
+		handleIncomingPayload(senderName, rawText)
 	end
 
 	local function sendChatMessage(text)
@@ -6689,7 +6695,10 @@ do
 		if clean == "" then return end
 
 		local ts = os.time()
-		local msgId = string.format("%s_%.3f_%d", lp.Name, os.clock(), STATE.msgCount + 1)
+		local msgId = string.format("%s_%d_%d", lp.Name, os.clock() * 1000, STATE.msgCount + 1)
+		local contentKey = string.format("%s|%s|%d", lp.Name, clean, math.floor(ts / 2))
+		STATE.seenMessageKeys[msgId] = true
+		STATE.seenMessageKeys[contentKey] = true
 
 		appendChatMessage(lp.Name, clean, {
 			id = msgId,
@@ -6698,14 +6707,10 @@ do
 			ts = ts,
 		})
 
-		if typeof(STATE.customSendHandler) == "function" then
-			pcall(STATE.customSendHandler, lp.Name, clean, msgId)
-		end
-
 		local peers = getWhitelistedPeersInServer()
 		local payload = CHAT_PREFIX .. clean
 		for _, peer in ipairs(peers) do
-			sendGameWhisper(peer.DisplayName, payload)
+			sendWhisperCommand(peer.DisplayName, payload)
 		end
 	end
 
@@ -6717,7 +6722,10 @@ do
 			table.insert(STATE.connections, TextChatService.MessageReceived:Connect(function(msg)
 				if not STATE.enabled then return end
 				local senderName = msg.TextSource and msg.TextSource.Name or ""
-				handleIncomingText(senderName, msg.Text or "")
+				local txt = msg.Text or ""
+				if txt:find("[", 1, true) then
+					handleIncomingPayload(senderName, txt)
+				end
 			end))
 		end)
 
@@ -6727,7 +6735,11 @@ do
 			if onMsg and onMsg:IsA("RemoteEvent") then
 				table.insert(STATE.connections, onMsg.OnClientEvent:Connect(function(msgData)
 					if not STATE.enabled or type(msgData) ~= "table" then return end
-					handleIncomingText(tostring(msgData.FromSpeaker or ""), tostring(msgData.Message or ""))
+					local senderName = tostring(msgData.FromSpeaker or "")
+					local txt = tostring(msgData.Message or "")
+					if txt:find("[", 1, true) then
+						handleIncomingPayload(senderName, txt)
+					end
 				end))
 			end
 		end)
@@ -6739,12 +6751,12 @@ do
 				local list = STATE.dailyHistory[dayKey]
 				if type(list) == "table" and #list > 0 then
 					local slice = {}
-					local startIdx = math.max(1, #list - 12)
+					local startIdx = math.max(1, #list - 20)
 					for i = startIdx, #list do
 						local e = list[i]
-						table.insert(slice, string.format("%s|%s|%d", e.sender, e.text:gsub("[|;]", " "), e.ts or 0))
+						table.insert(slice, string.format("%s\t%s\t%d", e.sender, e.text:gsub("[\r\n\t]", " "), e.ts or 0))
 					end
-					sendGameWhisper(plr.DisplayName, SYNC_RES_PREFIX .. dayKey .. "#" .. table.concat(slice, ";"))
+					sendWhisperCommand(plr.DisplayName, SYNC_RES_PREFIX .. dayKey .. "||" .. table.concat(slice, "^^"))
 				end
 			end
 		end))
@@ -6805,7 +6817,7 @@ do
 		btnStroke.Parent = toggleBtn
 		STATE.toggleBtn = toggleBtn
 
-		local defaultPos, defaultAnchor = getDefaultPanelPosition()
+		local defaultPos, defaultAnchor = getDefaultPanelLayout()
 
 		local mainFrame = Instance.new("Frame")
 		mainFrame.Name = "WhitelistChatFrame"
@@ -7013,7 +7025,7 @@ do
 		buildGui()
 		bindIncomingChatListeners()
 		loadDailyHistory()
-		requestDailySync()
+		requestServerSync()
 		if STATE.screenGui then
 			STATE.screenGui.Enabled = true
 		end
@@ -7023,7 +7035,7 @@ do
 	function WhitelistChatModule.Destroy()
 		STATE.enabled = false
 		STATE.listenersBound = false
-		table.clear(STATE.syncRequestedDay)
+		STATE.syncRequested = false
 		for _, conn in ipairs(STATE.connections) do
 			pcall(function() conn:Disconnect() end)
 		end
