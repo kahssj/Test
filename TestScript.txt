@@ -5524,7 +5524,6 @@ local function createPinControlPanel()
 end
 createPinControlPanel()
 
-local Players = game:GetService("Players")
 
 local gravityLockEnabled = false
 local gravityLockConnection = nil
