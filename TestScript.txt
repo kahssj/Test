@@ -685,7 +685,6 @@ end
 startBlacklistMonitor()
 
 local Events = ReplicatedStorage:WaitForChild("Events")
-local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 end)()
 -- ===================== HỆ THỐNG EVENT (CÔ LẬP) =====================
 local EventSummonModule = {}
@@ -6751,10 +6750,6 @@ local function ToggleMiaoShaUI()
 end
 
 -- ===================== HỆ THỐNG ESP =====================
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
-local CoreGui = game:GetService("CoreGui")
 
 local espEnabled = false
 local panelVisible = false
