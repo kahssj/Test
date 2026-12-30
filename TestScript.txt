@@ -724,32 +724,38 @@ local function safeNotify(title, text, duration)
 end
 
 local function getGuiParent()
+    local lp = Players.LocalPlayer
+    if lp then
+        local pg = lp:FindFirstChildOfClass("PlayerGui") or lp:WaitForChild("PlayerGui", 5)
+        if pg then
+            return pg
+        end
+    end
+
     local parent = nil
     pcall(function()
         if gethui then
             parent = gethui()
         end
     end)
-    if not parent then
-        pcall(function()
-            if CoreGui and CoreGui.Parent then
-                parent = CoreGui
-            end
-        end)
+    if parent then
+        return parent
     end
-    if not parent and Players.LocalPlayer then
-        parent = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
-            or Players.LocalPlayer:WaitForChild("PlayerGui", 5)
-    end
+
+    pcall(function()
+        if CoreGui and CoreGui.Parent then
+            parent = CoreGui
+        end
+    end)
     return parent
 end
 
 local function getSummonRemote()
-    local eventsFolder = ReplicatedStorage:FindFirstChild("Events")
+    local eventsFolder = ReplicatedStorage:FindFirstChild("Events") or ReplicatedStorage:WaitForChild("Events", 3)
     if not eventsFolder then
         return nil
     end
-    return eventsFolder:FindFirstChild("SummonEvent")
+    return eventsFolder:FindFirstChild("SummonEvent") or eventsFolder:WaitForChild("SummonEvent", 3)
 end
 
 local function fireSummonEvent(remoteArg)
@@ -780,21 +786,6 @@ local function makeDraggable(handle, target, onTapCallback)
             dragInput = input
             dragStart = input.Position
             startPos = target.Position
-
-            local conn
-            conn = input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then
-                    local wasMoved = moved
-                    dragging = false
-                    dragInput = nil
-                    if conn then
-                        conn:Disconnect()
-                    end
-                    if not wasMoved and typeof(onTapCallback) == "function" then
-                        onTapCallback()
-                    end
-                end
-            end)
         end
     end))
 
@@ -817,6 +808,17 @@ local function makeDraggable(handle, target, onTapCallback)
                 startPos.Y.Scale,
                 startPos.Y.Offset + delta.Y
             )
+        end
+    end))
+
+    table.insert(STATE.connections, UserInputService.InputEnded:Connect(function(input)
+        if input == dragInput and dragging then
+            local wasMoved = moved
+            dragging = false
+            dragInput = nil
+            if not wasMoved and typeof(onTapCallback) == "function" then
+                onTapCallback()
+            end
         end
     end))
 end
@@ -950,6 +952,7 @@ local function buildEventPanel()
 
     local parentGui = getGuiParent()
     if not parentGui then
+        warn("[EventSummonModule] Không tìm thấy parent GUI hợp lệ.")
         return
     end
 
@@ -964,6 +967,7 @@ local function buildEventPanel()
     screenGui.Name = "IsolatedEventSummonGui"
     screenGui.ResetOnSpawn = false
     screenGui.IgnoreGuiInset = true
+    screenGui.DisplayOrder = 999
     screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     screenGui.Enabled = STATE.panelVisible
     screenGui.Parent = parentGui
@@ -1144,6 +1148,7 @@ local function buildEventPanel()
         toggleBtn.BorderSizePixel = 0
         toggleBtn.Font = Enum.Font.GothamBold
         toggleBtn.TextSize = 11
+        toggleBtn.Active = true
 
         local toggleCorner = Instance.new("UICorner")
         toggleCorner.CornerRadius = UDim.new(0, 6)
