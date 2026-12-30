@@ -6194,10 +6194,11 @@ local function ToggleMiaoShaUI()
         Message("Kill", "Đã mở giao diện đứng dậy", 2)
     end
 end
--- ===================== HỆ THỐNG CHAT WHITELIST (NỘI BỘ + SYNC + AVATAR) =====================
+-- ===================== HỆ THỐNG CHAT WHITELIST (SỬA LỖI + ĐỒNG BỘ + NỘI BỘ) =====================
 local WhitelistChatModule = {}
 
 do
+	local HttpService = game:GetService("HttpService")
 	
 
 	local WHITELIST = {
@@ -6216,17 +6217,26 @@ do
 		["rmf93062"] = true,
 	}
 
-	local MAX_MESSAGES = 80
+	local CHAT_PREFIX = "[WLCHAT]::"
+	local SYNC_REQ_PREFIX = "[WL_SYNC_REQ]::"
+	local SYNC_RES_PREFIX = "[WL_SYNC_RES]::"
+	local MAX_MESSAGES = 60
 	local SCROLL_THRESHOLD_ROWS = 5
-	local ROW_HEIGHT_ESTIMATE = 48
-	local SYNC_REQ_TAG = "__WL_SYNC_REQ__"
-	local SYNC_RES_TAG = "__WL_SYNC_RES__"
+	local ROW_HEIGHT_ESTIMATE = 46
+
+	local RELAY_CONFIG = {
+		url = "",
+		token = "",
+		channel = "chi_chi_world_wl_group",
+		pollInterval = 2.0,
+	}
 
 	local STATE = {
 		enabled = false,
 		panelVisible = false,
 		minimized = false,
 		listenersBound = false,
+		pollThread = nil,
 		screenGui = nil,
 		toggleBtn = nil,
 		mainFrame = nil,
@@ -6235,13 +6245,16 @@ do
 		layout = nil,
 		connections = {},
 		msgCount = 0,
-		seenMessageIds = {},
-		dailyHistory = {}, -- [dayKey] = { { id, sender, displayName, userId, text, ts } }
+		seenIds = {},
+		dailyHistory = {}, -- [dayKey] = { entries }
 		avatarCache = {}, -- [userId] = imageUrl
+		privateGroups = {}, -- [groupKey] = { created = true, members = {} }
 		customSendHandler = nil,
+		customWhisperHandler = nil,
 		customHistoryLoad = nil,
 		customHistorySave = nil,
-		syncRequestedForDay = {},
+		syncRequestedDay = {},
+		lastCursor = 0,
 	}
 
 	local function getDayKey()
@@ -6281,6 +6294,40 @@ do
 			if CoreGui and CoreGui.Parent then parent = CoreGui end
 		end)
 		return parent
+	end
+
+	local function getHttpRequestFunc()
+		return (type(request) == "function" and request)
+			or (type(http_request) == "function" and http_request)
+			or (syn and type(syn.request) == "function" and syn.request)
+			or (http and type(http.request) == "function" and http.request)
+	end
+
+	local function getWhitelistedPeersInServer()
+		local lp = Players.LocalPlayer
+		local peers = {}
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= lp and isWhitelistedPlayer(plr) then
+				table.insert(peers, plr)
+			end
+		end
+		return peers
+	end
+
+	local function getOrCreatePrivateGroupKey()
+		local names = {}
+		for name in pairs(WHITELIST) do
+			table.insert(names, name)
+		end
+		table.sort(names)
+		local key = "wl_grp_" .. table.concat(names, "_")
+		if not STATE.privateGroups[key] then
+			STATE.privateGroups[key] = {
+				created = true,
+				members = names,
+			}
+		end
+		return key
 	end
 
 	local function resolvePlayerInfo(senderName, explicitUserId, explicitDisplayName)
@@ -6412,13 +6459,12 @@ do
 		local ts = tonumber(opts.ts) or os.time()
 		local msgId = opts.id
 		if not msgId or msgId == "" then
-			local bucket = math.floor(ts / 3)
-			msgId = string.format("%s|%s|%d", senderName, clean, bucket)
+			msgId = string.format("%s|%s|%d", senderName, clean, math.floor(ts / 3))
 		end
-		if STATE.seenMessageIds[msgId] then
+		if STATE.seenIds[msgId] then
 			return
 		end
-		STATE.seenMessageIds[msgId] = true
+		STATE.seenIds[msgId] = true
 
 		local userId, displayName = resolvePlayerInfo(senderName, opts.userId, opts.displayName)
 		local entry = {
@@ -6428,6 +6474,7 @@ do
 			userId = userId,
 			text = clean,
 			ts = ts,
+			groupKey = opts.groupKey or getOrCreatePrivateGroupKey(),
 		}
 
 		if not opts.fromHistory then
@@ -6445,19 +6492,19 @@ do
 		row.BorderSizePixel = 0
 		row.Size = UDim2.new(1, -6, 0, 0)
 		row.AutomaticSize = Enum.AutomaticSize.Y
-		Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+		Instance.new("UICorner", row).CornerRadius = UDim.new(0, 7)
 
 		local rowPad = Instance.new("UIPadding")
-		rowPad.PaddingTop = UDim.new(0, 6)
-		rowPad.PaddingBottom = UDim.new(0, 6)
-		rowPad.PaddingLeft = UDim.new(0, 7)
-		rowPad.PaddingRight = UDim.new(0, 8)
+		rowPad.PaddingTop = UDim.new(0, 5)
+		rowPad.PaddingBottom = UDim.new(0, 5)
+		rowPad.PaddingLeft = UDim.new(0, 6)
+		rowPad.PaddingRight = UDim.new(0, 7)
 		rowPad.Parent = row
 
 		local avatar = Instance.new("ImageLabel")
 		avatar.Name = "Avatar"
 		avatar.Parent = row
-		avatar.Size = UDim2.new(0, 30, 0, 30)
+		avatar.Size = UDim2.new(0, 26, 0, 26)
 		avatar.Position = UDim2.new(0, 0, 0, 1)
 		avatar.BackgroundColor3 = Color3.fromRGB(52, 56, 68)
 		avatar.BorderSizePixel = 0
@@ -6468,16 +6515,16 @@ do
 		local textCol = Instance.new("Frame")
 		textCol.Parent = row
 		textCol.BackgroundTransparency = 1
-		textCol.Position = UDim2.new(0, 38, 0, 0)
-		textCol.Size = UDim2.new(1, -38, 0, 0)
+		textCol.Position = UDim2.new(0, 33, 0, 0)
+		textCol.Size = UDim2.new(1, -33, 0, 0)
 		textCol.AutomaticSize = Enum.AutomaticSize.Y
 
 		local nameLbl = Instance.new("TextLabel")
 		nameLbl.Parent = textCol
 		nameLbl.BackgroundTransparency = 1
-		nameLbl.Size = UDim2.new(1, 0, 0, 16)
+		nameLbl.Size = UDim2.new(1, 0, 0, 15)
 		nameLbl.Font = Enum.Font.GothamBold
-		nameLbl.TextSize = 12
+		nameLbl.TextSize = 11
 		nameLbl.TextColor3 = Color3.fromRGB(114, 179, 255)
 		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
 		nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -6486,11 +6533,11 @@ do
 		local bodyLbl = Instance.new("TextLabel")
 		bodyLbl.Parent = textCol
 		bodyLbl.BackgroundTransparency = 1
-		bodyLbl.Position = UDim2.new(0, 0, 0, 16)
+		bodyLbl.Position = UDim2.new(0, 0, 0, 15)
 		bodyLbl.Size = UDim2.new(1, 0, 0, 0)
 		bodyLbl.AutomaticSize = Enum.AutomaticSize.Y
 		bodyLbl.Font = Enum.Font.Gotham
-		bodyLbl.TextSize = 12
+		bodyLbl.TextSize = 11
 		bodyLbl.TextColor3 = Color3.fromRGB(238, 240, 246)
 		bodyLbl.TextXAlignment = Enum.TextXAlignment.Left
 		bodyLbl.TextYAlignment = Enum.TextYAlignment.Top
@@ -6514,7 +6561,7 @@ do
 		task.defer(function()
 			if STATE.scrollFrame and STATE.layout then
 				local contentY = STATE.layout.AbsoluteContentSize.Y
-				STATE.scrollFrame.CanvasSize = UDim2.new(0, 0, 0, math.max(contentY + 8, SCROLL_THRESHOLD_ROWS * ROW_HEIGHT_ESTIMATE))
+				STATE.scrollFrame.CanvasSize = UDim2.new(0, 0, 0, math.max(contentY + 6, SCROLL_THRESHOLD_ROWS * ROW_HEIGHT_ESTIMATE))
 				if STATE.msgCount > SCROLL_THRESHOLD_ROWS then
 					STATE.scrollFrame.CanvasPosition = Vector2.new(0, math.max(0, contentY - STATE.scrollFrame.AbsoluteWindowSize.Y))
 				end
@@ -6522,10 +6569,107 @@ do
 		end)
 	end
 
-	local function dispatchInternalPacket(packet)
+	local function pushRelayPacket(packet)
+		if RELAY_CONFIG.url == "" then return false end
+		local req = getHttpRequestFunc()
+		if not req then return false end
+
+		local headers = { ["Content-Type"] = "application/json" }
+		if RELAY_CONFIG.token ~= "" then
+			headers["Authorization"] = "Bearer " .. RELAY_CONFIG.token
+		end
+
+		local ok = false
+		pcall(function()
+			local res = req({
+				Url = RELAY_CONFIG.url,
+				Method = "POST",
+				Headers = headers,
+				Body = HttpService:JSONEncode({
+					action = "push",
+					channel = RELAY_CONFIG.channel,
+					dayKey = getDayKey(),
+					groupKey = getOrCreatePrivateGroupKey(),
+					packet = packet,
+				}),
+			})
+			if res and (res.StatusCode == 200 or res.StatusCode == 201 or res.StatusCode == 204) then
+				ok = true
+			end
+		end)
+		return ok
+	end
+
+	local function dispatchPacket(packet)
 		if typeof(STATE.customSendHandler) == "function" then
 			pcall(STATE.customSendHandler, packet)
 		end
+		if RELAY_CONFIG.url ~= "" then
+			task.spawn(function()
+				pushRelayPacket(packet)
+			end)
+		end
+	end
+
+	function WhitelistChatModule.ReceiveInternalPacket(packet)
+		if not STATE.enabled or type(packet) ~= "table" then return end
+		local kind = packet.kind
+
+		if kind == SYNC_REQ_PREFIX then
+			local dayKey = tostring(packet.dayKey or "")
+			local requester = tostring(packet.requester or "")
+			local lp = Players.LocalPlayer
+			if dayKey == getDayKey() and lp and requester ~= lp.Name and WHITELIST[requester] then
+				local list = STATE.dailyHistory[dayKey]
+				if type(list) == "table" and #list > 0 then
+					dispatchPacket({
+						kind = SYNC_RES_PREFIX,
+						dayKey = dayKey,
+						groupKey = getOrCreatePrivateGroupKey(),
+						entries = list,
+					})
+				end
+			end
+			return
+		end
+
+		if kind == SYNC_RES_PREFIX then
+			if tostring(packet.dayKey or "") ~= getDayKey() or type(packet.entries) ~= "table" then return end
+			for _, entry in ipairs(packet.entries) do
+				if type(entry) == "table" and entry.sender and WHITELIST[entry.sender] then
+					appendChatMessage(entry.sender, entry.text, {
+						id = entry.id,
+						userId = entry.userId,
+						displayName = entry.displayName,
+						ts = entry.ts,
+						groupKey = entry.groupKey,
+						fromHistory = true,
+					})
+				end
+			end
+			return
+		end
+
+		if kind == "CHAT" or kind == "WHISPER_SIM" then
+			local sender = tostring(packet.sender or "")
+			if not WHITELIST[sender] then return end
+			appendChatMessage(sender, packet.text, {
+				id = packet.id,
+				userId = packet.userId,
+				displayName = packet.displayName,
+				ts = packet.ts,
+				groupKey = packet.groupKey,
+			})
+		end
+	end
+
+	function WhitelistChatModule.ReceiveExternalMessage(senderName, rawText, opts)
+		if not STATE.enabled or not WHITELIST[senderName] then return end
+		local clean = tostring(rawText or "")
+		if clean:sub(1, #CHAT_PREFIX) == CHAT_PREFIX then
+			clean = clean:sub(#CHAT_PREFIX + 1)
+		end
+		appendChatMessage(senderName, clean, opts)
 	end
 
 	local function loadDailyHistory()
@@ -6540,6 +6684,7 @@ do
 							userId = entry.userId,
 							displayName = entry.displayName,
 							ts = entry.ts,
+							groupKey = entry.groupKey,
 							fromHistory = true,
 						})
 					end
@@ -6555,84 +6700,85 @@ do
 					userId = entry.userId,
 					displayName = entry.displayName,
 					ts = entry.ts,
+					groupKey = entry.groupKey,
 					fromHistory = true,
 				})
 			end
 		end
 	end
 
-	local function requestDailySyncIfNeeded()
+	local function requestDailySync()
 		local dayKey = getDayKey()
-		if STATE.syncRequestedForDay[dayKey] then return end
-		STATE.syncRequestedForDay[dayKey] = true
+		if STATE.syncRequestedDay[dayKey] then return end
+		STATE.syncRequestedDay[dayKey] = true
 		local lp = Players.LocalPlayer
 		if not lp then return end
-		dispatchInternalPacket({
-			kind = SYNC_REQ_TAG,
+		dispatchPacket({
+			kind = SYNC_REQ_PREFIX,
 			dayKey = dayKey,
 			requester = lp.Name,
+			groupKey = getOrCreatePrivateGroupKey(),
 		})
 	end
 
-	-- Dùng cho bridge nội bộ (không đụng chat game)
-	function WhitelistChatModule.ReceiveInternalPacket(packet)
-		if not STATE.enabled or type(packet) ~= "table" then return end
-		local kind = packet.kind
+	local function startRelayPolling()
+		if STATE.pollThread or RELAY_CONFIG.url == "" then return end
+		local req = getHttpRequestFunc()
+		if not req then return end
 
-		if kind == SYNC_REQ_TAG then
-			local dayKey = tostring(packet.dayKey or "")
-			local requester = tostring(packet.requester or "")
-			local lp = Players.LocalPlayer
-			if dayKey == getDayKey() and lp and requester ~= lp.Name and WHITELIST[requester] then
-				local list = STATE.dailyHistory[dayKey]
-				if type(list) == "table" and #list > 0 then
-					local slice = {}
-					local startIdx = math.max(1, #list - 30)
-					for i = startIdx, #list do
-						table.insert(slice, list[i])
+		STATE.pollThread = task.spawn(function()
+			while STATE.enabled do
+				local headers = { ["Content-Type"] = "application/json" }
+				if RELAY_CONFIG.token ~= "" then
+					headers["Authorization"] = "Bearer " .. RELAY_CONFIG.token
+				end
+				pcall(function()
+					local res = req({
+						Url = RELAY_CONFIG.url,
+						Method = "POST",
+						Headers = headers,
+						Body = HttpService:JSONEncode({
+							action = "pull",
+							channel = RELAY_CONFIG.channel,
+							dayKey = getDayKey(),
+							groupKey = getOrCreatePrivateGroupKey(),
+							since = STATE.lastCursor,
+						}),
+					})
+					if res and res.StatusCode == 200 and type(res.Body) == "string" then
+						local decoded = HttpService:JSONDecode(res.Body)
+						if type(decoded) == "table" then
+							if tonumber(decoded.cursor) then
+								STATE.lastCursor = tonumber(decoded.cursor)
+							end
+							local items = decoded.messages or decoded.entries
+							if type(items) == "table" then
+								for _, item in ipairs(items) do
+									if type(item) == "table" then
+										if item.kind then
+											WhitelistChatModule.ReceiveInternalPacket(item)
+										elseif item.sender and item.text then
+											WhitelistChatModule.ReceiveInternalPacket({
+												kind = "CHAT",
+												id = item.id,
+												sender = item.sender,
+												displayName = item.displayName,
+												userId = item.userId,
+												text = item.text,
+												ts = item.ts,
+												groupKey = item.groupKey,
+											})
+										end
+									end
+								end
+							end
+						end
 					end
-					dispatchInternalPacket({
-						kind = SYNC_RES_TAG,
-						dayKey = dayKey,
-						entries = slice,
-					})
-				end
+				end)
+				task.wait(RELAY_CONFIG.pollInterval or 2)
 			end
-			return
-		end
-
-		if kind == SYNC_RES_TAG then
-			local dayKey = tostring(packet.dayKey or "")
-			if dayKey ~= getDayKey() or type(packet.entries) ~= "table" then return end
-			for _, entry in ipairs(packet.entries) do
-				if type(entry) == "table" and entry.sender and WHITELIST[entry.sender] then
-					appendChatMessage(entry.sender, entry.text, {
-						id = entry.id,
-						userId = entry.userId,
-						displayName = entry.displayName,
-						ts = entry.ts,
-						fromHistory = true,
-					})
-				end
-			end
-			return
-		end
-
-		if kind == "CHAT" then
-			local sender = tostring(packet.sender or "")
-			if not WHITELIST[sender] then return end
-			appendChatMessage(sender, packet.text, {
-				id = packet.id,
-				userId = packet.userId,
-				displayName = packet.displayName,
-				ts = packet.ts,
-			})
-		end
-	end
-
-	function WhitelistChatModule.ReceiveExternalMessage(senderName, rawText, opts)
-		if not STATE.enabled or not WHITELIST[senderName] then return end
-		appendChatMessage(senderName, rawText, opts)
+			STATE.pollThread = nil
+		end)
 	end
 
 	local function sendChatMessage(text)
@@ -6643,43 +6789,55 @@ do
 
 		local ts = os.time()
 		local msgId = string.format("%s_%.3f_%d", lp.Name, os.clock(), STATE.msgCount + 1)
+		local groupKey = getOrCreatePrivateGroupKey()
+		local peers = getWhitelistedPeersInServer()
 
 		local packet = {
-			kind = "CHAT",
+			kind = #peers > 0 and "WHISPER_SIM" or "CHAT",
 			id = msgId,
 			sender = lp.Name,
 			displayName = lp.DisplayName,
 			userId = lp.UserId,
 			text = clean,
 			ts = ts,
+			groupKey = groupKey,
 		}
 
-		-- Hiển thị nội bộ 1 lần duy nhất
+		-- Hiển thị nội bộ 1 lần duy nhất (không lặp dòng)
 		appendChatMessage(lp.Name, clean, {
 			id = msgId,
 			userId = lp.UserId,
 			displayName = lp.DisplayName,
 			ts = ts,
+			groupKey = groupKey,
 		})
 
-		-- Gửi qua kênh nội bộ (không gửi ra chat game)
-		dispatchInternalPacket(packet)
+		-- Nếu có người whitelist cùng server: gọi hook whisper riêng (không bắn ra chat game)
+		if #peers > 0 and typeof(STATE.customWhisperHandler) == "function" then
+			for _, peer in ipairs(peers) do
+				local cmd = string.format("/w %s %s%s", peer.Name, CHAT_PREFIX, clean)
+				pcall(STATE.customWhisperHandler, peer, cmd, packet)
+			end
+		end
+
+		-- Đẩy qua relay/bridge nhóm riêng (dùng cho khác server hoặc đồng bộ)
+		dispatchPacket(packet)
 	end
 
 	local function bindIncomingChatListeners()
 		if STATE.listenersBound then return end
 		STATE.listenersBound = true
 
-		-- Tự phản hồi đồng bộ lịch sử trong ngày khi có người whitelist tham gia muộn trong server
 		table.insert(STATE.connections, Players.PlayerAdded:Connect(function(plr)
 			if not STATE.enabled then return end
 			if isWhitelistedPlayer(plr) then
 				local dayKey = getDayKey()
 				local list = STATE.dailyHistory[dayKey]
 				if type(list) == "table" and #list > 0 then
-					dispatchInternalPacket({
-						kind = SYNC_RES_TAG,
+					dispatchPacket({
+						kind = SYNC_RES_PREFIX,
 						dayKey = dayKey,
+						groupKey = getOrCreatePrivateGroupKey(),
 						entries = list,
 					})
 				end
@@ -6724,13 +6882,13 @@ do
 		toggleBtn.Parent = screenGui
 		toggleBtn.AnchorPoint = Vector2.new(0, 0.5)
 		toggleBtn.Position = UDim2.new(0, 14, 0.55, 0)
-		toggleBtn.Size = UDim2.new(0, 48, 0, 48)
+		toggleBtn.Size = UDim2.new(0, 44, 0, 44)
 		toggleBtn.BackgroundColor3 = Color3.fromRGB(36, 39, 48)
 		toggleBtn.BackgroundTransparency = 0.1
 		toggleBtn.BorderSizePixel = 0
 		toggleBtn.Font = Enum.Font.GothamBold
 		toggleBtn.Text = "✉️"
-		toggleBtn.TextSize = 24
+		toggleBtn.TextSize = 22
 		toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 		toggleBtn.AutoButtonColor = true
 		Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(1, 0)
@@ -6742,19 +6900,20 @@ do
 		btnStroke.Parent = toggleBtn
 		STATE.toggleBtn = toggleBtn
 
+		-- Thu nhỏ kích thước khung chat hơn bản gốc
 		local mainFrame = Instance.new("Frame")
 		mainFrame.Name = "WhitelistChatFrame"
 		mainFrame.Parent = screenGui
 		mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 		mainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
-		mainFrame.Size = UDim2.new(0, 336, 0, 344)
+		mainFrame.Size = UDim2.new(0, 286, 0, 288)
 		mainFrame.BackgroundColor3 = Color3.fromRGB(26, 28, 34)
 		mainFrame.BackgroundTransparency = 0.08
 		mainFrame.BorderSizePixel = 0
 		mainFrame.Active = true
 		mainFrame.Visible = false
 		STATE.mainFrame = mainFrame
-		Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 12)
+		Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 11)
 
 		local stroke = Instance.new("UIStroke")
 		stroke.Color = Color3.fromRGB(114, 179, 255)
@@ -6766,43 +6925,43 @@ do
 		header.Name = "Header"
 		header.Parent = mainFrame
 		header.BackgroundTransparency = 1
-		header.Size = UDim2.new(1, 0, 0, 38)
+		header.Size = UDim2.new(1, 0, 0, 34)
 		header.Active = true
 
 		local title = Instance.new("TextLabel")
 		title.Parent = header
 		title.BackgroundTransparency = 1
-		title.Position = UDim2.new(0, 12, 0, 0)
-		title.Size = UDim2.new(1, -80, 1, 0)
+		title.Position = UDim2.new(0, 10, 0, 0)
+		title.Size = UDim2.new(1, -72, 1, 0)
 		title.Font = Enum.Font.GothamBold
 		title.Text = "Whitelist Chat"
-		title.TextSize = 14
+		title.TextSize = 13
 		title.TextColor3 = Color3.fromRGB(240, 244, 255)
 		title.TextXAlignment = Enum.TextXAlignment.Left
 
 		local minBtn = Instance.new("TextButton")
 		minBtn.Parent = header
 		minBtn.AnchorPoint = Vector2.new(1, 0.5)
-		minBtn.Position = UDim2.new(1, -40, 0.5, 0)
-		minBtn.Size = UDim2.new(0, 26, 0, 26)
+		minBtn.Position = UDim2.new(1, -36, 0.5, 0)
+		minBtn.Size = UDim2.new(0, 24, 0, 24)
 		minBtn.BackgroundColor3 = Color3.fromRGB(48, 52, 64)
 		minBtn.BorderSizePixel = 0
 		minBtn.Font = Enum.Font.GothamBold
 		minBtn.Text = "-"
-		minBtn.TextSize = 16
+		minBtn.TextSize = 15
 		minBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 		Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 6)
 
 		local closeBtn = Instance.new("TextButton")
 		closeBtn.Parent = header
 		closeBtn.AnchorPoint = Vector2.new(1, 0.5)
-		closeBtn.Position = UDim2.new(1, -10, 0.5, 0)
-		closeBtn.Size = UDim2.new(0, 26, 0, 26)
+		closeBtn.Position = UDim2.new(1, -8, 0.5, 0)
+		closeBtn.Size = UDim2.new(0, 24, 0, 24)
 		closeBtn.BackgroundColor3 = Color3.fromRGB(48, 52, 64)
 		closeBtn.BorderSizePixel = 0
 		closeBtn.Font = Enum.Font.GothamBold
 		closeBtn.Text = "×"
-		closeBtn.TextSize = 16
+		closeBtn.TextSize = 15
 		closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 		Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
 
@@ -6811,14 +6970,14 @@ do
 		miniFrame.Parent = screenGui
 		miniFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 		miniFrame.Position = mainFrame.Position
-		miniFrame.Size = UDim2.new(0, 142, 0, 36)
+		miniFrame.Size = UDim2.new(0, 130, 0, 34)
 		miniFrame.BackgroundColor3 = Color3.fromRGB(36, 39, 48)
 		miniFrame.BackgroundTransparency = 0.08
 		miniFrame.BorderSizePixel = 0
 		miniFrame.Active = true
 		miniFrame.Visible = false
 		STATE.miniFrame = miniFrame
-		Instance.new("UICorner", miniFrame).CornerRadius = UDim.new(0, 10)
+		Instance.new("UICorner", miniFrame).CornerRadius = UDim.new(0, 9)
 
 		local miniStroke = Instance.new("UIStroke")
 		miniStroke.Color = Color3.fromRGB(114, 179, 255)
@@ -6832,15 +6991,15 @@ do
 		miniLabel.Size = UDim2.new(1, 0, 1, 0)
 		miniLabel.Font = Enum.Font.GothamBold
 		miniLabel.Text = "✉️ Chat +"
-		miniLabel.TextSize = 13
+		miniLabel.TextSize = 12
 		miniLabel.TextColor3 = Color3.fromRGB(240, 244, 255)
 
 		local scrollFrame = Instance.new("ScrollingFrame")
 		scrollFrame.Name = "Messages"
 		scrollFrame.Parent = mainFrame
 		scrollFrame.BackgroundTransparency = 1
-		scrollFrame.Position = UDim2.new(0, 8, 0, 44)
-		scrollFrame.Size = UDim2.new(1, -16, 1, -92)
+		scrollFrame.Position = UDim2.new(0, 8, 0, 40)
+		scrollFrame.Size = UDim2.new(1, -16, 1, -82)
 		scrollFrame.BorderSizePixel = 0
 		scrollFrame.ScrollBarThickness = 0
 		scrollFrame.ScrollingEnabled = false
@@ -6850,47 +7009,47 @@ do
 		local layout = Instance.new("UIListLayout")
 		layout.Parent = scrollFrame
 		layout.SortOrder = Enum.SortOrder.LayoutOrder
-		layout.Padding = UDim.new(0, 5)
+		layout.Padding = UDim.new(0, 4)
 		STATE.layout = layout
 
 		local inputBar = Instance.new("Frame")
 		inputBar.Parent = mainFrame
 		inputBar.BackgroundTransparency = 1
-		inputBar.Position = UDim2.new(0, 8, 1, -40)
-		inputBar.Size = UDim2.new(1, -16, 0, 32)
+		inputBar.Position = UDim2.new(0, 8, 1, -36)
+		inputBar.Size = UDim2.new(1, -16, 0, 28)
 
 		local textBox = Instance.new("TextBox")
 		textBox.Parent = inputBar
 		textBox.Position = UDim2.new(0, 0, 0, 0)
-		textBox.Size = UDim2.new(1, -66, 1, 0)
+		textBox.Size = UDim2.new(1, -60, 1, 0)
 		textBox.BackgroundColor3 = Color3.fromRGB(42, 45, 55)
 		textBox.BorderSizePixel = 0
 		textBox.ClearTextOnFocus = false
 		textBox.Font = Enum.Font.Gotham
-		textBox.TextSize = 12
+		textBox.TextSize = 11
 		textBox.PlaceholderText = "Nhập tin nhắn nội bộ..."
 		textBox.PlaceholderColor3 = Color3.fromRGB(150, 156, 172)
 		textBox.TextColor3 = Color3.fromRGB(255, 255, 255)
 		textBox.TextXAlignment = Enum.TextXAlignment.Left
-		Instance.new("UICorner", textBox).CornerRadius = UDim.new(0, 7)
+		Instance.new("UICorner", textBox).CornerRadius = UDim.new(0, 6)
 
 		local boxPad = Instance.new("UIPadding")
-		boxPad.PaddingLeft = UDim.new(0, 8)
-		boxPad.PaddingRight = UDim.new(0, 8)
+		boxPad.PaddingLeft = UDim.new(0, 7)
+		boxPad.PaddingRight = UDim.new(0, 7)
 		boxPad.Parent = textBox
 
 		local sendBtn = Instance.new("TextButton")
 		sendBtn.Parent = inputBar
 		sendBtn.AnchorPoint = Vector2.new(1, 0)
 		sendBtn.Position = UDim2.new(1, 0, 0, 0)
-		sendBtn.Size = UDim2.new(0, 58, 1, 0)
+		sendBtn.Size = UDim2.new(0, 54, 1, 0)
 		sendBtn.BackgroundColor3 = Color3.fromRGB(60, 120, 220)
 		sendBtn.BorderSizePixel = 0
 		sendBtn.Font = Enum.Font.GothamBold
 		sendBtn.Text = "Gửi"
-		sendBtn.TextSize = 12
+		sendBtn.TextSize = 11
 		sendBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-		Instance.new("UICorner", sendBtn).CornerRadius = UDim.new(0, 7)
+		Instance.new("UICorner", sendBtn).CornerRadius = UDim.new(0, 6)
 
 		local function submitCurrentBox()
 			local content = textBox.Text
@@ -6930,8 +7089,22 @@ do
 		end)
 	end
 
+	function WhitelistChatModule.SetRelayConfig(url, token, channel, pollInterval)
+		if type(url) == "string" then RELAY_CONFIG.url = url end
+		if type(token) == "string" then RELAY_CONFIG.token = token end
+		if type(channel) == "string" and channel ~= "" then RELAY_CONFIG.channel = channel end
+		if type(pollInterval) == "number" and pollInterval > 0 then RELAY_CONFIG.pollInterval = pollInterval end
+		if STATE.enabled and RELAY_CONFIG.url ~= "" then
+			startRelayPolling()
+		end
+	end
+
 	function WhitelistChatModule.SetSendBridge(fn)
 		STATE.customSendHandler = fn
+	end
+
+	function WhitelistChatModule.SetWhisperBridge(fn)
+		STATE.customWhisperHandler = fn
 	end
 
 	function WhitelistChatModule.SetHistoryHandlers(loadFn, saveFn)
@@ -6948,7 +7121,8 @@ do
 		buildGui()
 		bindIncomingChatListeners()
 		loadDailyHistory()
-		requestDailySyncIfNeeded()
+		requestDailySync()
+		startRelayPolling()
 		if STATE.screenGui then
 			STATE.screenGui.Enabled = true
 		end
@@ -6958,7 +7132,8 @@ do
 	function WhitelistChatModule.Destroy()
 		STATE.enabled = false
 		STATE.listenersBound = false
-		table.clear(STATE.syncRequestedForDay)
+		STATE.pollThread = nil
+		table.clear(STATE.syncRequestedDay)
 		for _, conn in ipairs(STATE.connections) do
 			pcall(function() conn:Disconnect() end)
 		end
