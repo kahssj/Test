@@ -9173,6 +9173,122 @@ UserInputService.InputBegan:Connect(function(input, processed)
         grabPlayerNonStop()
     end
 end)
+-- ============================================================
+-- MODULE: ANTI-AFK & AUTO-RECONNECT (AN TOÀN KHI LỒNG SCRIPT)
+-- ============================================================
+task.spawn(function()
+    -- 1. Chống chạy trùng lặp nếu execute script nhiều lần
+    local env = (getgenv and getgenv()) or _G
+    if env.__AntiAFK_AutoReconnect_Loaded then
+        return
+    end
+    env.__AntiAFK_AutoReconnect_Loaded = true
+
+    -- 2. Khai báo dịch vụ cục bộ (không ảnh hưởng script chính)
+    local _Players = game:GetService("Players")
+    local _VirtualUser = game:GetService("VirtualUser")
+    local _TeleportService = game:GetService("TeleportService")
+    local _GuiService = game:GetService("GuiService")
+    local _StarterGui = game:GetService("StarterGui")
+    local _CoreGui = game:GetService("CoreGui")
+
+    local _LocalPlayer = _Players.LocalPlayer or _Players.PlayerAdded:Wait()
+    local _PlaceId = game.PlaceId
+    local _JobId = game.JobId
+
+    -- 3. Cấu hình riêng (3s / lần, tối đa 12.000 lần = 10 giờ)
+    local _CONFIG = {
+        AntiAFK = true,
+        AutoReconnect = true,
+        ReconnectDelay = 3,
+        MaxRetries = 12000,
+        Notify = true
+    }
+
+    local function _notify(title, text, duration)
+        if not _CONFIG.Notify then return end
+        pcall(function()
+            _StarterGui:SetCore("SendNotification", {
+                Title = title,
+                Text = text,
+                Duration = duration or 4
+            })
+        end)
+    end
+
+    -- 4. TÍNH NĂNG ANTI-AFK
+    if _CONFIG.AntiAFK then
+        pcall(function()
+            if getconnections then
+                for _, conn in pairs(getconnections(_LocalPlayer.Idled)) do
+                    if conn.Disable then
+                        conn:Disable()
+                    elseif conn.Disconnect then
+                        conn:Disconnect()
+                    end
+                end
+            end
+        end)
+
+        _LocalPlayer.Idled:Connect(function()
+            pcall(function()
+                _VirtualUser:CaptureController()
+                _VirtualUser:ClickButton2(Vector2.new())
+            end)
+        end)
+    end
+
+    -- 5. TÍNH NĂNG AUTO-RECONNECT & RETRY
+    if _CONFIG.AutoReconnect then
+        local _isReconnecting = false
+
+        local function _attemptReconnect()
+            if _isReconnecting or not _CONFIG.AutoReconnect then return end
+            _isReconnecting = true
+
+            for attempt = 1, _CONFIG.MaxRetries do
+                _notify("Auto-Reconnect", "Đang kết nối lại (" .. attempt .. "/" .. _CONFIG.MaxRetries .. ")...", 2)
+                task.wait(_CONFIG.ReconnectDelay)
+
+                local success = pcall(function()
+                    if #_Players:GetPlayers() <= 1 or attempt > 2 then
+                        _TeleportService:Teleport(_PlaceId, _LocalPlayer)
+                    else
+                        _TeleportService:TeleportToPlaceInstance(_PlaceId, _JobId, _LocalPlayer)
+                    end
+                end)
+
+                if success then
+                    break
+                end
+            end
+
+            _isReconnecting = false
+        end
+
+        _GuiService.ErrorMessageChanged:Connect(function(errorMessage)
+            if errorMessage and errorMessage ~= "" then
+                task.spawn(_attemptReconnect)
+            end
+        end)
+
+        pcall(function()
+            local promptGui = _CoreGui:WaitForChild("RobloxPromptGui", 5)
+            if promptGui then
+                local promptOverlay = promptGui:WaitForChild("promptOverlay", 5)
+                if promptOverlay then
+                    promptOverlay.ChildAdded:Connect(function(child)
+                        if child.Name == "ErrorPrompt" then
+                            task.spawn(_attemptReconnect)
+                        end
+                    end)
+                end
+            end
+        end)
+    end
+
+    _notify("System", "Đã bật Anti-AFK & Auto-Reconnect (10 giờ)!", 3)
+end)
 
 -- ===================== 事件绑定 =====================
 LocalPlayer.CharacterAdded:Connect(function(newCharacter)
