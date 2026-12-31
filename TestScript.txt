@@ -9174,17 +9174,17 @@ UserInputService.InputBegan:Connect(function(input, processed)
     end
 end)
 -- ============================================================
--- MODULE: ANTI-AFK & AUTO-RECONNECT (AN TOÀN KHI LỒNG SCRIPT)
+-- MODULE: ANTI-AFK & AUTO-RECONNECT (PRIVATE / PUBLIC SERVER)
 -- ============================================================
 task.spawn(function()
-    -- 1. Chống chạy trùng lặp nếu execute script nhiều lần
+    -- 1. Chống chạy trùng lặp nếu execute nhiều lần
     local env = (getgenv and getgenv()) or _G
     if env.__AntiAFK_AutoReconnect_Loaded then
         return
     end
     env.__AntiAFK_AutoReconnect_Loaded = true
 
-    -- 2. Khai báo dịch vụ cục bộ (không ảnh hưởng script chính)
+    -- 2. Khai báo dịch vụ cục bộ (tránh xung đột với script chính)
     local _Players = game:GetService("Players")
     local _VirtualUser = game:GetService("VirtualUser")
     local _TeleportService = game:GetService("TeleportService")
@@ -9196,12 +9196,13 @@ task.spawn(function()
     local _PlaceId = game.PlaceId
     local _JobId = game.JobId
 
-    -- 3. Cấu hình riêng (3s / lần, tối đa 12.000 lần = 10 giờ)
+    -- 3. Cấu hình riêng
     local _CONFIG = {
         AntiAFK = true,
         AutoReconnect = true,
-        ReconnectDelay = 3,
-        MaxRetries = 12000,
+        IsPrivateServer = true,   -- Đặt true nếu đang ở Private Server, false nếu ở Public Server
+        ReconnectDelay = 3,       -- Chờ 3 giây mỗi lần thử
+        MaxRetries = 12000,       -- 12.000 lần x 3 giây = 36.000 giây (10 giờ). Đổi thành 1200 nếu muốn 1 giờ
         Notify = true
     }
 
@@ -9241,33 +9242,74 @@ task.spawn(function()
     -- 5. TÍNH NĂNG AUTO-RECONNECT & RETRY
     if _CONFIG.AutoReconnect then
         local _isReconnecting = false
+        local _scriptStopped = false
+
+        local function _stopScript(reason)
+            _scriptStopped = true
+            _CONFIG.AutoReconnect = false
+            warn("[Auto-Reconnect] Đã dừng script: " .. tostring(reason))
+            _notify("Auto-Reconnect", "Đã kết thúc: " .. tostring(reason), 5)
+        end
 
         local function _attemptReconnect()
-            if _isReconnecting or not _CONFIG.AutoReconnect then return end
+            if _isReconnecting or _scriptStopped or not _CONFIG.AutoReconnect then return end
             _isReconnecting = true
 
             for attempt = 1, _CONFIG.MaxRetries do
+                if _scriptStopped then break end
+
                 _notify("Auto-Reconnect", "Đang kết nối lại (" .. attempt .. "/" .. _CONFIG.MaxRetries .. ")...", 2)
                 task.wait(_CONFIG.ReconnectDelay)
 
-                local success = pcall(function()
-                    if #_Players:GetPlayers() <= 1 or attempt > 2 then
-                        _TeleportService:Teleport(_PlaceId, _LocalPlayer)
-                    else
+                if _CONFIG.IsPrivateServer then
+                    -- CHẾ ĐỘ PRIVATE SERVER: Chỉ thử vào lại đúng JobId cũ
+                    local success, err = pcall(function()
                         _TeleportService:TeleportToPlaceInstance(_PlaceId, _JobId, _LocalPlayer)
-                    end
-                end)
+                    end)
 
-                if success then
-                    break
+                    if success then
+                        print("[Auto-Reconnect] Đã gửi lệnh quay lại Private Server.")
+                        break
+                    else
+                        local errMsg = tostring(err)
+                        warn("[Auto-Reconnect] Không vào lại được Private Server: " .. errMsg)
+
+                        -- Nếu Roblox chặn thẳng (restricted/773) hoặc đã thử đủ mà không vào được -> dừng luôn
+                        if errMsg:lower():find("restricted") or errMsg:lower():find("unauthorized") or attempt >= _CONFIG.MaxRetries then
+                            _stopScript("Không thể kết nối lại Private Server.")
+                            break
+                        end
+                    end
+                else
+                    -- CHẾ ĐỘ PUBLIC SERVER: Thử vào lại server cũ 2 lần đầu, sau đó vào server Public bất kỳ
+                    local success = pcall(function()
+                        if #_Players:GetPlayers() <= 1 or attempt > 2 then
+                            _TeleportService:Teleport(_PlaceId, _LocalPlayer)
+                        else
+                            _TeleportService:TeleportToPlaceInstance(_PlaceId, _JobId, _LocalPlayer)
+                        end
+                    end)
+
+                    if success then
+                        print("[Auto-Reconnect] Đã gửi lệnh vào lại Public Server.")
+                        break
+                    end
                 end
             end
 
             _isReconnecting = false
         end
 
+        -- Bắt thêm lỗi teleport trả về từ Roblox (quan trọng với Private Server khi bị lỗi 773)
+        _TeleportService.TeleportInitFailed:Connect(function(player, teleportResult, errorMessage)
+            if player ~= _LocalPlayer or _scriptStopped then return end
+            if _CONFIG.IsPrivateServer then
+                _stopScript("Không thể vào lại Private Server (" .. tostring(teleportResult.Name) .. ").")
+            end
+        end)
+
         _GuiService.ErrorMessageChanged:Connect(function(errorMessage)
-            if errorMessage and errorMessage ~= "" then
+            if errorMessage and errorMessage ~= "" and not _scriptStopped then
                 task.spawn(_attemptReconnect)
             end
         end)
@@ -9278,7 +9320,7 @@ task.spawn(function()
                 local promptOverlay = promptGui:WaitForChild("promptOverlay", 5)
                 if promptOverlay then
                     promptOverlay.ChildAdded:Connect(function(child)
-                        if child.Name == "ErrorPrompt" then
+                        if child.Name == "ErrorPrompt" and not _scriptStopped then
                             task.spawn(_attemptReconnect)
                         end
                     end)
@@ -9287,7 +9329,8 @@ task.spawn(function()
         end)
     end
 
-    _notify("System", "Đã bật Anti-AFK & Auto-Reconnect (10 giờ)!", 3)
+    local modeText = _CONFIG.IsPrivateServer and "Private Server" or "Public Server"
+    _notify("System", "Đã bật AFK | Chế độ: " .. modeText, 4)
 end)
 
 -- ===================== 事件绑定 =====================
