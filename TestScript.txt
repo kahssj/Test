@@ -315,7 +315,6 @@ local function showWhitelistWarning()
 end
 
 local function checkWhitelist()
-    local localPlayer = Players.LocalPlayer
     if not localPlayer then return false end
     
     local isWhitelistedUser = isWhitelisted(localPlayer)
@@ -9166,7 +9165,6 @@ end)
 
 local function rejoinCurrentServer()
     local TeleportService = game:GetService("TeleportService")
-    local localPlayer = Players.LocalPlayer
     if not localPlayer or not game.PlaceId or game.PlaceId <= 0 or not game.JobId or game.JobId == "" then
         return
     end
@@ -9252,7 +9250,6 @@ end)
 end
 
 local function getCharacterParts()
-local localPlayer = Players.LocalPlayer
 local char = localPlayer and localPlayer.Character
 if not char or not char.Parent then return nil, nil, nil end
 local hrp = char:FindFirstChild("HumanoidRootPart")
@@ -9434,7 +9431,6 @@ updatePlatformAndPin(true)
 
 fallenHeightConn = workspace:GetPropertyChangedSignal("FallenPartsDestroyHeight"):Connect(enforceFallenPartsHeight)
 
-local localPlayer = Players.LocalPlayer
 if localPlayer then
 charAddedConn = localPlayer.CharacterAdded:Connect(function(newChar)
 if not platformEnabled then return end
