@@ -1448,8 +1448,6 @@ createSizeLeaderboard()
 --==================Hệ thống bạn bè====
 -- FriendChecker (cô lập, bản thu gọn 312x346, chọn DisplayName từ danh sách)
 do
-	local Players = game:GetService("Players")
-	local UIS = game:GetService("UserInputService")
 
 	local env = (type(getgenv) == "function" and getgenv()) or _G
 	local Mod = {}
