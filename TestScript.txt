@@ -1446,7 +1446,573 @@ end
 
 createSizeLeaderboard()
 --==================Hệ thống bạn bè====
+-- FriendChecker (cô lập, bản thu gọn 312x346, chọn DisplayName từ danh sách - tương thích Delta, không nút thu gọn/đóng)
+do
+	local Players = game:GetService("Players")
+	local UserInputService = game:GetService("UserInputService")
 
+	local env = (type(getgenv) == "function" and getgenv()) or _G
+	local Mod = {}
+	env.FriendCheckerModule = Mod
+
+	local PANEL_W, PANEL_H = 312, 346
+
+	local state = {
+		gui = nil,
+		panel = nil,
+		body = nil,
+		selA = nil,
+		selB = nil,
+		btnA = nil,
+		btnB = nil,
+		drop = nil,
+		dropSlot = nil,
+		resultCard = nil,
+		dash = nil,
+		resTitle = nil,
+		resSub = nil,
+		_stroke = nil,
+	}
+
+	local function safeGetHui()
+		if type(gethui) ~= "function" then
+			return nil
+		end
+		local ok, hui = pcall(gethui)
+		if ok and typeof(hui) == "Instance" then
+			return hui
+		end
+		return nil
+	end
+
+	local function tryParentGui(gui, parent)
+		if not parent then
+			return false
+		end
+		local ok = pcall(function()
+			gui.Parent = parent
+		end)
+		return ok and gui.Parent == parent
+	end
+
+	local function getRoot()
+		local hui = safeGetHui()
+		if hui then
+			return hui
+		end
+
+		local okCg, cg = pcall(function()
+			return game:GetService("CoreGui")
+		end)
+		if okCg and cg then
+			local testOk = pcall(function()
+				local f = Instance.new("Folder")
+				f.Parent = cg
+				f:Destroy()
+			end)
+			if testOk then
+				return cg
+			end
+		end
+
+		local lp = Players.LocalPlayer
+		if lp then
+			local pg = lp:FindFirstChildOfClass("PlayerGui") or lp:WaitForChild("PlayerGui", 5)
+			if pg then
+				return pg
+			end
+		end
+		return nil
+	end
+
+	local function corner(inst, r)
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0, r)
+		c.Parent = inst
+		return c
+	end
+
+	local function stroke(inst, color, thickness, transparency)
+		local s = inst:FindFirstChildOfClass("UIStroke") or Instance.new("UIStroke")
+		s.Color = color
+		s.Thickness = thickness or 1
+		s.Transparency = transparency or 0
+		s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		s.Parent = inst
+		return s
+	end
+
+	local function setSlotLabel(slot, plr, fallbackText)
+		if not slot then
+			return
+		end
+		if plr then
+			slot.Text = plr.DisplayName
+			slot.TextColor3 = Color3.fromRGB(165, 224, 245)
+		else
+			slot.Text = fallbackText
+			slot.TextColor3 = Color3.fromRGB(122, 185, 212)
+		end
+	end
+
+	local function setResultState(mode, titleText, subText)
+		if not state.resultCard then
+			return
+		end
+		local s = state._stroke or stroke(state.resultCard, Color3.fromRGB(92, 142, 168), 1.2, 0.35)
+		state._stroke = s
+
+		if mode == "friends" then
+			s.Color = Color3.fromRGB(72, 215, 155)
+			s.Thickness = 1.4
+			s.Transparency = 0.15
+			state.dash.BackgroundColor3 = Color3.fromRGB(72, 215, 155)
+			state.resTitle.TextColor3 = Color3.fromRGB(120, 242, 186)
+		elseif mode == "not_friends" then
+			s.Color = Color3.fromRGB(235, 96, 112)
+			s.Thickness = 1.4
+			s.Transparency = 0.15
+			state.dash.BackgroundColor3 = Color3.fromRGB(235, 96, 112)
+			state.resTitle.TextColor3 = Color3.fromRGB(255, 148, 160)
+		elseif mode == "warn" then
+			s.Color = Color3.fromRGB(238, 185, 78)
+			s.Thickness = 1.3
+			s.Transparency = 0.2
+			state.dash.BackgroundColor3 = Color3.fromRGB(238, 185, 78)
+			state.resTitle.TextColor3 = Color3.fromRGB(252, 214, 125)
+		else
+			s.Color = Color3.fromRGB(92, 142, 168)
+			s.Thickness = 1.2
+			s.Transparency = 0.35
+			state.dash.BackgroundColor3 = Color3.fromRGB(145, 206, 232)
+			state.resTitle.TextColor3 = Color3.fromRGB(232, 242, 248)
+		end
+		state.resTitle.Text = titleText
+		state.resSub.Text = subText
+	end
+
+	local function checkFriendship(a, b)
+		if not a or not b then
+			return nil, "Chọn đủ người A và người B"
+		end
+		if a == b then
+			return nil, "Hai ô đang chọn cùng một người"
+		end
+		local lp = Players.LocalPlayer
+		if lp and (a == lp or b == lp) then
+			local other = (a == lp) and b or a
+			local ok, res = pcall(function()
+				return lp:IsFriendsWith(other.UserId)
+			end)
+			if ok then
+				return res == true
+			end
+		end
+		local ok, res = pcall(function()
+			return a:IsFriendsWith(b.UserId)
+		end)
+		if not ok then
+			return nil, "Không kiểm tra được quan hệ"
+		end
+		return res == true
+	end
+
+	local function runCheck()
+		if not state.selA or not state.selB then
+			setResultState("idle", "Chưa có kết quả", "Chọn đủ người A và B")
+			return
+		end
+		local areFriends, err = checkFriendship(state.selA, state.selB)
+		if areFriends == true then
+			setResultState("friends", "bạn bè", state.selA.DisplayName .. " & " .. state.selB.DisplayName)
+		elseif areFriends == false then
+			setResultState("not_friends", "không phải bạn", state.selA.DisplayName .. " & " .. state.selB.DisplayName)
+		else
+			setResultState("warn", "Không kiểm tra được", err or "Thử bấm Check lại")
+		end
+	end
+
+	local function closeDropdown()
+		if state.drop then
+			state.drop.Visible = false
+		end
+		state.dropSlot = nil
+	end
+
+	local function openDropdownFor(slotKey, anchorBtn)
+		if not state.drop or not state.panel then
+			return
+		end
+		if state.drop.Visible and state.dropSlot == slotKey then
+			closeDropdown()
+			return
+		end
+
+		for _, child in ipairs(state.drop:GetChildren()) do
+			if child:IsA("TextButton") then
+				child:Destroy()
+			end
+		end
+
+		local list = Players:GetPlayers()
+		table.sort(list, function(a, b)
+			return string.lower(a.DisplayName) < string.lower(b.DisplayName)
+		end)
+
+		local count = 0
+		for _, plr in ipairs(list) do
+			count += 1
+			local item = Instance.new("TextButton")
+			item.Size = UDim2.new(1, -6, 0, 28)
+			item.BackgroundColor3 = Color3.fromRGB(16, 36, 48)
+			item.BackgroundTransparency = 0.08
+			item.Text = plr.DisplayName
+			item.TextColor3 = Color3.fromRGB(224, 242, 250)
+			item.TextSize = 13
+			item.Font = Enum.Font.GothamMedium
+			item.TextTruncate = Enum.TextTruncate.AtEnd
+			item.ZIndex = 60
+			item.Parent = state.drop
+			corner(item, 7)
+			stroke(item, Color3.fromRGB(88, 152, 180), 1, 0.55)
+
+			item.MouseButton1Click:Connect(function()
+				if slotKey == "A" then
+					state.selA = plr
+					setSlotLabel(state.btnA, plr, "Chọn người A...")
+				else
+					state.selB = plr
+					setSlotLabel(state.btnB, plr, "Chọn người B...")
+				end
+				closeDropdown()
+				runCheck()
+			end)
+		end
+
+		if count == 0 then
+			local empty = Instance.new("TextButton")
+			empty.Size = UDim2.new(1, -6, 0, 28)
+			empty.BackgroundColor3 = Color3.fromRGB(16, 36, 48)
+			empty.Text = "Không có người chơi"
+			empty.TextColor3 = Color3.fromRGB(150, 175, 190)
+			empty.TextSize = 12
+			empty.Font = Enum.Font.Gotham
+			empty.ZIndex = 60
+			empty.Parent = state.drop
+			corner(empty, 7)
+			count = 1
+		end
+
+		local visibleRows = math.min(count, 5)
+		local dropH = visibleRows * 32 + 8
+		local panelPos = state.panel.AbsolutePosition
+		local btnPos = anchorBtn.AbsolutePosition
+		local btnSize = anchorBtn.AbsoluteSize
+
+		state.drop.Size = UDim2.fromOffset(btnSize.X, dropH)
+		state.drop.Position = UDim2.fromOffset(btnPos.X - panelPos.X, btnPos.Y - panelPos.Y + btnSize.Y + 5)
+		state.drop.CanvasSize = UDim2.fromOffset(0, count * 32 + 4)
+		state.dropSlot = slotKey
+		state.drop.Visible = true
+	end
+
+	local function resetSelection()
+		state.selA = nil
+		state.selB = nil
+		closeDropdown()
+		setSlotLabel(state.btnA, nil, "Chọn người A...")
+		setSlotLabel(state.btnB, nil, "Chọn người B...")
+		setResultState("idle", "Chưa có kết quả", "Chọn đủ người A và B")
+	end
+
+	local function build(titleText)
+		local root = getRoot()
+		if not root then
+			warn("[FriendChecker] Không tìm thấy GUI root")
+			return nil
+		end
+
+		local old = root:FindFirstChild("FriendCheckerSubGui")
+		if old then
+			old:Destroy()
+		end
+
+		local gui = Instance.new("ScreenGui")
+		gui.Name = "FriendCheckerSubGui"
+		gui.ResetOnSpawn = false
+		gui.IgnoreGuiInset = true
+		pcall(function()
+			gui.DisplayOrder = 100000
+		end)
+		pcall(function()
+			gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		end)
+
+		if not tryParentGui(gui, root) then
+			local lp = Players.LocalPlayer
+			local pg = lp and (lp:FindFirstChildOfClass("PlayerGui") or lp:WaitForChild("PlayerGui", 5))
+			if not tryParentGui(gui, pg) then
+				warn("[FriendChecker] Không thể gắn ScreenGui")
+				gui:Destroy()
+				return nil
+			end
+		end
+
+		local panel = Instance.new("Frame")
+		panel.Name = "Panel"
+		panel.Size = UDim2.fromOffset(PANEL_W, PANEL_H)
+		panel.Position = UDim2.new(0.5, -math.floor(PANEL_W / 2), 0.5, -math.floor(PANEL_H / 2))
+		panel.BackgroundColor3 = Color3.fromRGB(14, 34, 46)
+		panel.BackgroundTransparency = 0.14
+		panel.BorderSizePixel = 0
+		panel.Visible = true
+		panel.Parent = gui
+		corner(panel, 20)
+		stroke(panel, Color3.fromRGB(110, 186, 214), 1.4, 0.25)
+
+		local grad = Instance.new("UIGradient")
+		grad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(26, 62, 78)),
+			ColorSequenceKeypoint.new(0.55, Color3.fromRGB(13, 32, 43)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(8, 20, 28)),
+		})
+		grad.Rotation = 135
+		grad.Parent = panel
+
+		local pad = Instance.new("UIPadding")
+		pad.PaddingTop = UDim.new(0, 12)
+		pad.PaddingBottom = UDim.new(0, 12)
+		pad.PaddingLeft = UDim.new(0, 14)
+		pad.PaddingRight = UDim.new(0, 14)
+		pad.Parent = panel
+
+		local topRow = Instance.new("Frame")
+		topRow.Size = UDim2.new(1, 0, 0, 34)
+		topRow.BackgroundTransparency = 1
+		topRow.Parent = panel
+
+		local titleLbl = Instance.new("TextLabel")
+		titleLbl.Name = "TitleLabel"
+		titleLbl.Size = UDim2.new(1, -4, 1, 0)
+		titleLbl.Position = UDim2.fromOffset(2, 0)
+		titleLbl.BackgroundTransparency = 1
+		titleLbl.Text = titleText or "AUG"
+		titleLbl.TextColor3 = Color3.fromRGB(240, 248, 252)
+		titleLbl.TextSize = 18
+		titleLbl.Font = Enum.Font.GothamBold
+		titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+		titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		titleLbl.Parent = topRow
+
+		-- Kéo thả theo vùng tiêu đề (hỗ trợ chuột + cảm ứng)
+		local drag, dragInput, dStart, pStart
+		topRow.InputBegan:Connect(function(i)
+			if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+				drag = true
+				dragInput = i
+				dStart = i.Position
+				pStart = panel.Position
+				closeDropdown()
+
+				i.Changed:Connect(function()
+					if i.UserInputState == Enum.UserInputState.End then
+						drag = false
+						dragInput = nil
+					end
+				end)
+			end
+		end)
+		UserInputService.InputEnded:Connect(function(i)
+			if i == dragInput or i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+				drag = false
+				dragInput = nil
+			end
+		end)
+		UserInputService.InputChanged:Connect(function(i)
+			if drag and (i == dragInput or i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+				local d = i.Position - dStart
+				panel.Position = UDim2.new(pStart.X.Scale, pStart.X.Offset + d.X, pStart.Y.Scale, pStart.Y.Offset + d.Y)
+			end
+		end)
+
+		local body = Instance.new("Frame")
+		body.Size = UDim2.new(1, 0, 1, -42)
+		body.Position = UDim2.fromOffset(0, 42)
+		body.BackgroundTransparency = 1
+		body.Parent = panel
+
+		local subRow = Instance.new("Frame")
+		subRow.Size = UDim2.new(1, 0, 0, 30)
+		subRow.BackgroundTransparency = 1
+		subRow.Parent = body
+
+		local subLbl = Instance.new("TextLabel")
+		subLbl.Size = UDim2.new(1, -152, 1, 0)
+		subLbl.Position = UDim2.fromOffset(2, 0)
+		subLbl.BackgroundTransparency = 1
+		subLbl.Text = "Chọn 2 người..."
+		subLbl.TextColor3 = Color3.fromRGB(145, 184, 204)
+		subLbl.TextSize = 12
+		subLbl.Font = Enum.Font.GothamMedium
+		subLbl.TextXAlignment = Enum.TextXAlignment.Left
+		subLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		subLbl.Parent = subRow
+
+		local recheckBtn = Instance.new("TextButton")
+		recheckBtn.Size = UDim2.fromOffset(76, 28)
+		recheckBtn.Position = UDim2.new(1, -148, 0, 1)
+		recheckBtn.BackgroundColor3 = Color3.fromRGB(40, 108, 144)
+		recheckBtn.Text = "Check lại"
+		recheckBtn.TextColor3 = Color3.fromRGB(240, 248, 255)
+		recheckBtn.TextSize = 11
+		recheckBtn.Font = Enum.Font.GothamBold
+		recheckBtn.Parent = subRow
+		corner(recheckBtn, 9)
+
+		local backBtn = Instance.new("TextButton")
+		backBtn.Size = UDim2.fromOffset(66, 28)
+		backBtn.Position = UDim2.new(1, -66, 0, 1)
+		backBtn.BackgroundColor3 = Color3.fromRGB(24, 52, 66)
+		backBtn.Text = "Quay lại"
+		backBtn.TextColor3 = Color3.fromRGB(224, 238, 246)
+		backBtn.TextSize = 11
+		backBtn.Font = Enum.Font.GothamBold
+		backBtn.Parent = subRow
+		corner(backBtn, 9)
+		stroke(backBtn, Color3.fromRGB(92, 148, 174), 1, 0.55)
+
+		local btnA = Instance.new("TextButton")
+		btnA.Size = UDim2.new(1, 0, 0, 38)
+		btnA.Position = UDim2.fromOffset(0, 38)
+		btnA.BackgroundColor3 = Color3.fromRGB(8, 21, 29)
+		btnA.BackgroundTransparency = 0.15
+		btnA.Text = "Chọn người A..."
+		btnA.TextColor3 = Color3.fromRGB(122, 185, 212)
+		btnA.TextSize = 14
+		btnA.Font = Enum.Font.GothamBold
+		btnA.TextTruncate = Enum.TextTruncate.AtEnd
+		btnA.Parent = body
+		corner(btnA, 11)
+		stroke(btnA, Color3.fromRGB(82, 134, 158), 1, 0.5)
+
+		local btnB = Instance.new("TextButton")
+		btnB.Size = UDim2.new(1, 0, 0, 38)
+		btnB.Position = UDim2.fromOffset(0, 82)
+		btnB.BackgroundColor3 = Color3.fromRGB(8, 21, 29)
+		btnB.BackgroundTransparency = 0.15
+		btnB.Text = "Chọn người B..."
+		btnB.TextColor3 = Color3.fromRGB(122, 185, 212)
+		btnB.TextSize = 14
+		btnB.Font = Enum.Font.GothamBold
+		btnB.TextTruncate = Enum.TextTruncate.AtEnd
+		btnB.Parent = body
+		corner(btnB, 11)
+		stroke(btnB, Color3.fromRGB(82, 134, 158), 1, 0.5)
+
+		local resultCard = Instance.new("Frame")
+		resultCard.Size = UDim2.new(1, 0, 0, 140)
+		resultCard.Position = UDim2.fromOffset(0, 128)
+		resultCard.BackgroundColor3 = Color3.fromRGB(7, 19, 27)
+		resultCard.BackgroundTransparency = 0.25
+		resultCard.Parent = body
+		corner(resultCard, 16)
+		local resStroke = stroke(resultCard, Color3.fromRGB(92, 142, 168), 1.2, 0.35)
+
+		local dash = Instance.new("Frame")
+		dash.Size = UDim2.fromOffset(36, 3)
+		dash.Position = UDim2.new(0.5, -18, 0, 22)
+		dash.BackgroundColor3 = Color3.fromRGB(145, 206, 232)
+		dash.BorderSizePixel = 0
+		dash.Parent = resultCard
+		corner(dash, 2)
+
+		local resTitle = Instance.new("TextLabel")
+		resTitle.Size = UDim2.new(1, -16, 0, 30)
+		resTitle.Position = UDim2.fromOffset(8, 42)
+		resTitle.BackgroundTransparency = 1
+		resTitle.Text = "Chưa có kết quả"
+		resTitle.TextColor3 = Color3.fromRGB(232, 242, 248)
+		resTitle.TextSize = 17
+		resTitle.Font = Enum.Font.GothamBold
+		resTitle.Parent = resultCard
+
+		local resSub = Instance.new("TextLabel")
+		resSub.Size = UDim2.new(1, -16, 0, 24)
+		resSub.Position = UDim2.fromOffset(8, 78)
+		resSub.BackgroundTransparency = 1
+		resSub.Text = "Chọn đủ người A và B"
+		resSub.TextColor3 = Color3.fromRGB(132, 170, 190)
+		resSub.TextSize = 12
+		resSub.Font = Enum.Font.GothamMedium
+		resSub.TextTruncate = Enum.TextTruncate.AtEnd
+		resSub.Parent = resultCard
+
+		local drop = Instance.new("ScrollingFrame")
+		drop.Name = "PlayerDropdown"
+		drop.BackgroundColor3 = Color3.fromRGB(9, 25, 35)
+		drop.BackgroundTransparency = 0.04
+		drop.ScrollBarThickness = 3
+		drop.BorderSizePixel = 0
+		drop.Visible = false
+		drop.ZIndex = 50
+		drop.Parent = panel
+		corner(drop, 11)
+		stroke(drop, Color3.fromRGB(110, 186, 214), 1.3, 0.25)
+
+		local dropPad = Instance.new("UIPadding")
+		dropPad.PaddingTop = UDim.new(0, 3)
+		dropPad.PaddingBottom = UDim.new(0, 3)
+		dropPad.PaddingLeft = UDim.new(0, 3)
+		dropPad.PaddingRight = UDim.new(0, 3)
+		dropPad.Parent = drop
+
+		local dropLayout = Instance.new("UIListLayout")
+		dropLayout.Padding = UDim.new(0, 4)
+		dropLayout.Parent = drop
+
+		state.gui = gui
+		state.panel = panel
+		state.body = body
+		state.btnA = btnA
+		state.btnB = btnB
+		state.drop = drop
+		state.resultCard = resultCard
+		state.dash = dash
+		state.resTitle = resTitle
+		state.resSub = resSub
+		state._stroke = resStroke
+
+		resetSelection()
+
+		btnA.MouseButton1Click:Connect(function()
+			openDropdownFor("A", btnA)
+		end)
+		btnB.MouseButton1Click:Connect(function()
+			openDropdownFor("B", btnB)
+		end)
+		recheckBtn.MouseButton1Click:Connect(function()
+			closeDropdown()
+			runCheck()
+		end)
+		backBtn.MouseButton1Click:Connect(function()
+			resetSelection()
+		end)
+
+		return panel
+	end
+
+	function Mod.Toggle(titleText)
+		if not state.panel or not state.panel.Parent then
+			state.panel = build(titleText)
+			return
+		end
+		if titleText and state.panel:FindFirstChild("TitleLabel") then
+			state.panel.TitleLabel.Text = titleText
+		end
+		closeDropdown()
+		state.panel.Visible = not state.panel.Visible
+	end
+end
 -- ==================== Quản lý cấu hình ====================
     local config = {
     autofarm = false,
