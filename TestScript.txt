@@ -2002,7 +2002,6 @@ end
 }
 
 local function saveConfig()
-    local HttpService = game:GetService("HttpService")
     local configData = HttpService:JSONEncode(config)
     
     local configFolder = LocalPlayer.PlayerGui:FindFirstChild("ChiChiWorldConfig")
@@ -2024,8 +2023,7 @@ local function saveConfig()
 end
 
 local function loadConfig()
-    local HttpService = game:GetService("HttpService")
-    
+    local HttpService = game:GetService("HttpService")    
     local configFolder = LocalPlayer.PlayerGui:FindFirstChild("ChiChiWorldConfig")
     if configFolder then
         local configFile = configFolder:FindFirstChild(configPath)
@@ -8585,10 +8583,6 @@ local function togglePinCharacter(enabled)
 end
 
 -- ===================== SHIFT LOCK =====================
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
-local Workspace = game:GetService("Workspace")
 
 local shiftLockEnabled = false
 local shiftLockRenderConn = nil
@@ -11536,9 +11530,6 @@ task.spawn(function()
 end)
 
 local function hopToRandomServer()
-	local TeleportService = game:GetService("TeleportService")
-	local HttpService = game:GetService("HttpService")
-	local Players = game:GetService("Players")
 	local localPlayer = LocalPlayer or Players.LocalPlayer
 	local placeId = game.PlaceId
 
@@ -11549,7 +11540,7 @@ local function hopToRandomServer()
 	local function notifyHop(msg)
 		if type(Message) == "function" then
 			pcall(function()
-				Message("Server Hop", msg, 2)
+				Message("Server Mới", msg, 2)
 			end)
 		end
 	end
@@ -11627,6 +11618,8 @@ local function hopToRandomServer()
 		fallbackTeleport()
 	end
 end
+
+
 
 
 
