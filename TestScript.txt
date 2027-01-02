@@ -23,7 +23,8 @@ local whitelist =
 "BroknAngels6",
 "Robloxianj8v8q3i6g",
 "N_mp666",
-"rmf93062"
+"rmf93062",
+"roblox_user38754437"
 }
 local blacklist = { 
 usernames = {
@@ -37,6 +38,7 @@ usernames = {
 	"thangk67",
 	"WhySoAngry4444",
 	"EatIfAngry",
+	"jinomoto_0"
 },
 userIds = {}, -- [UserId] = true (tự lưu khi resolve được)
 }
@@ -1415,7 +1417,6 @@ end
 
 createSizeLeaderboard()
 --==================Hệ thống bạn bè====
--- FriendChecker (cô lập, bản thu gọn 312x346, chọn DisplayName từ danh sách - tương thích Delta, không nút thu gọn/đóng)
 do
 	local Players = game:GetService("Players")
 	local UserInputService = game:GetService("UserInputService")
@@ -1424,7 +1425,8 @@ do
 	local Mod = {}
 	env.FriendCheckerModule = Mod
 
-	local PANEL_W, PANEL_H = 312, 346
+	-- Khung chữ nhật đứng, ngắn gọn hơn
+	local PANEL_W, PANEL_H = 244, 296
 
 	local state = {
 		gui = nil,
@@ -1517,10 +1519,10 @@ do
 		end
 		if plr then
 			slot.Text = plr.DisplayName
-			slot.TextColor3 = Color3.fromRGB(165, 224, 245)
+			slot.TextColor3 = Color3.fromRGB(230, 230, 235)
 		else
 			slot.Text = fallbackText
-			slot.TextColor3 = Color3.fromRGB(122, 185, 212)
+			slot.TextColor3 = Color3.fromRGB(160, 160, 168)
 		end
 	end
 
@@ -1528,7 +1530,7 @@ do
 		if not state.resultCard then
 			return
 		end
-		local s = state._stroke or stroke(state.resultCard, Color3.fromRGB(92, 142, 168), 1.2, 0.35)
+		local s = state._stroke or stroke(state.resultCard, Color3.fromRGB(90, 90, 96), 1.2, 0.35)
 		state._stroke = s
 
 		if mode == "friends" then
@@ -1550,11 +1552,11 @@ do
 			state.dash.BackgroundColor3 = Color3.fromRGB(238, 185, 78)
 			state.resTitle.TextColor3 = Color3.fromRGB(252, 214, 125)
 		else
-			s.Color = Color3.fromRGB(92, 142, 168)
+			s.Color = Color3.fromRGB(90, 90, 96)
 			s.Thickness = 1.2
 			s.Transparency = 0.35
-			state.dash.BackgroundColor3 = Color3.fromRGB(145, 206, 232)
-			state.resTitle.TextColor3 = Color3.fromRGB(232, 242, 248)
+			state.dash.BackgroundColor3 = Color3.fromRGB(165, 165, 172)
+			state.resTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
 		end
 		state.resTitle.Text = titleText
 		state.resSub.Text = subText
@@ -1632,18 +1634,18 @@ do
 		for _, plr in ipairs(list) do
 			count += 1
 			local item = Instance.new("TextButton")
-			item.Size = UDim2.new(1, -6, 0, 28)
-			item.BackgroundColor3 = Color3.fromRGB(16, 36, 48)
+			item.Size = UDim2.new(1, -6, 0, 26)
+			item.BackgroundColor3 = Color3.fromRGB(34, 34, 38)
 			item.BackgroundTransparency = 0.08
 			item.Text = plr.DisplayName
-			item.TextColor3 = Color3.fromRGB(224, 242, 250)
-			item.TextSize = 13
+			item.TextColor3 = Color3.fromRGB(232, 232, 236)
+			item.TextSize = 12
 			item.Font = Enum.Font.GothamMedium
 			item.TextTruncate = Enum.TextTruncate.AtEnd
 			item.ZIndex = 60
 			item.Parent = state.drop
-			corner(item, 7)
-			stroke(item, Color3.fromRGB(88, 152, 180), 1, 0.55)
+			corner(item, 6)
+			stroke(item, Color3.fromRGB(96, 96, 104), 1, 0.55)
 
 			item.MouseButton1Click:Connect(function()
 				if slotKey == "A" then
@@ -1660,27 +1662,27 @@ do
 
 		if count == 0 then
 			local empty = Instance.new("TextButton")
-			empty.Size = UDim2.new(1, -6, 0, 28)
-			empty.BackgroundColor3 = Color3.fromRGB(16, 36, 48)
+			empty.Size = UDim2.new(1, -6, 0, 26)
+			empty.BackgroundColor3 = Color3.fromRGB(34, 34, 38)
 			empty.Text = "Không có người chơi"
-			empty.TextColor3 = Color3.fromRGB(150, 175, 190)
-			empty.TextSize = 12
+			empty.TextColor3 = Color3.fromRGB(165, 165, 172)
+			empty.TextSize = 11
 			empty.Font = Enum.Font.Gotham
 			empty.ZIndex = 60
 			empty.Parent = state.drop
-			corner(empty, 7)
+			corner(empty, 6)
 			count = 1
 		end
 
-		local visibleRows = math.min(count, 5)
-		local dropH = visibleRows * 32 + 8
+		local visibleRows = math.min(count, 4)
+		local dropH = visibleRows * 30 + 8
 		local panelPos = state.panel.AbsolutePosition
 		local btnPos = anchorBtn.AbsolutePosition
 		local btnSize = anchorBtn.AbsoluteSize
 
 		state.drop.Size = UDim2.fromOffset(btnSize.X, dropH)
-		state.drop.Position = UDim2.fromOffset(btnPos.X - panelPos.X, btnPos.Y - panelPos.Y + btnSize.Y + 5)
-		state.drop.CanvasSize = UDim2.fromOffset(0, count * 32 + 4)
+		state.drop.Position = UDim2.fromOffset(btnPos.X - panelPos.X, btnPos.Y - panelPos.Y + btnSize.Y + 4)
+		state.drop.CanvasSize = UDim2.fromOffset(0, count * 30 + 4)
 		state.dropSlot = slotKey
 		state.drop.Visible = true
 	end
@@ -1731,32 +1733,32 @@ do
 		panel.Name = "Panel"
 		panel.Size = UDim2.fromOffset(PANEL_W, PANEL_H)
 		panel.Position = UDim2.new(0.5, -math.floor(PANEL_W / 2), 0.5, -math.floor(PANEL_H / 2))
-		panel.BackgroundColor3 = Color3.fromRGB(14, 34, 46)
-		panel.BackgroundTransparency = 0.14
+		panel.BackgroundColor3 = Color3.fromRGB(22, 22, 25)
+		panel.BackgroundTransparency = 0.08
 		panel.BorderSizePixel = 0
 		panel.Visible = true
 		panel.Parent = gui
-		corner(panel, 20)
-		stroke(panel, Color3.fromRGB(110, 186, 214), 1.4, 0.25)
+		corner(panel, 16)
+		stroke(panel, Color3.fromRGB(115, 115, 122), 1.3, 0.3)
 
 		local grad = Instance.new("UIGradient")
 		grad.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(26, 62, 78)),
-			ColorSequenceKeypoint.new(0.55, Color3.fromRGB(13, 32, 43)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(8, 20, 28)),
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(48, 48, 52)),
+			ColorSequenceKeypoint.new(0.55, Color3.fromRGB(24, 24, 27)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(12, 12, 14)),
 		})
 		grad.Rotation = 135
 		grad.Parent = panel
 
 		local pad = Instance.new("UIPadding")
-		pad.PaddingTop = UDim.new(0, 12)
-		pad.PaddingBottom = UDim.new(0, 12)
-		pad.PaddingLeft = UDim.new(0, 14)
-		pad.PaddingRight = UDim.new(0, 14)
+		pad.PaddingTop = UDim.new(0, 10)
+		pad.PaddingBottom = UDim.new(0, 10)
+		pad.PaddingLeft = UDim.new(0, 11)
+		pad.PaddingRight = UDim.new(0, 11)
 		pad.Parent = panel
 
 		local topRow = Instance.new("Frame")
-		topRow.Size = UDim2.new(1, 0, 0, 34)
+		topRow.Size = UDim2.new(1, 0, 0, 26)
 		topRow.BackgroundTransparency = 1
 		topRow.Parent = panel
 
@@ -1766,8 +1768,8 @@ do
 		titleLbl.Position = UDim2.fromOffset(2, 0)
 		titleLbl.BackgroundTransparency = 1
 		titleLbl.Text = titleText or "AUG"
-		titleLbl.TextColor3 = Color3.fromRGB(240, 248, 252)
-		titleLbl.TextSize = 18
+		titleLbl.TextColor3 = Color3.fromRGB(242, 242, 245)
+		titleLbl.TextSize = 15
 		titleLbl.Font = Enum.Font.GothamBold
 		titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 		titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -1805,128 +1807,130 @@ do
 		end)
 
 		local body = Instance.new("Frame")
-		body.Size = UDim2.new(1, 0, 1, -42)
-		body.Position = UDim2.fromOffset(0, 42)
+		body.Size = UDim2.new(1, 0, 1, -30)
+		body.Position = UDim2.fromOffset(0, 30)
 		body.BackgroundTransparency = 1
 		body.Parent = panel
 
-		local subRow = Instance.new("Frame")
-		subRow.Size = UDim2.new(1, 0, 0, 30)
-		subRow.BackgroundTransparency = 1
-		subRow.Parent = body
-
 		local subLbl = Instance.new("TextLabel")
-		subLbl.Size = UDim2.new(1, -152, 1, 0)
+		subLbl.Size = UDim2.new(1, 0, 0, 16)
 		subLbl.Position = UDim2.fromOffset(2, 0)
 		subLbl.BackgroundTransparency = 1
 		subLbl.Text = "Chọn 2 người..."
-		subLbl.TextColor3 = Color3.fromRGB(145, 184, 204)
-		subLbl.TextSize = 12
+		subLbl.TextColor3 = Color3.fromRGB(168, 168, 176)
+		subLbl.TextSize = 11
 		subLbl.Font = Enum.Font.GothamMedium
 		subLbl.TextXAlignment = Enum.TextXAlignment.Left
 		subLbl.TextTruncate = Enum.TextTruncate.AtEnd
-		subLbl.Parent = subRow
+		subLbl.Parent = body
+
+		local actionRow = Instance.new("Frame")
+		actionRow.Size = UDim2.new(1, 0, 0, 24)
+		actionRow.Position = UDim2.fromOffset(0, 20)
+		actionRow.BackgroundTransparency = 1
+		actionRow.Parent = body
 
 		local recheckBtn = Instance.new("TextButton")
-		recheckBtn.Size = UDim2.fromOffset(76, 28)
-		recheckBtn.Position = UDim2.new(1, -148, 0, 1)
-		recheckBtn.BackgroundColor3 = Color3.fromRGB(40, 108, 144)
+		recheckBtn.Size = UDim2.new(0.52, -3, 1, 0)
+		recheckBtn.Position = UDim2.fromOffset(0, 0)
+		recheckBtn.BackgroundColor3 = Color3.fromRGB(72, 72, 78)
 		recheckBtn.Text = "Check lại"
-		recheckBtn.TextColor3 = Color3.fromRGB(240, 248, 255)
+		recheckBtn.TextColor3 = Color3.fromRGB(245, 245, 248)
 		recheckBtn.TextSize = 11
 		recheckBtn.Font = Enum.Font.GothamBold
-		recheckBtn.Parent = subRow
-		corner(recheckBtn, 9)
+		recheckBtn.Parent = actionRow
+		corner(recheckBtn, 7)
 
 		local backBtn = Instance.new("TextButton")
-		backBtn.Size = UDim2.fromOffset(66, 28)
-		backBtn.Position = UDim2.new(1, -66, 0, 1)
-		backBtn.BackgroundColor3 = Color3.fromRGB(24, 52, 66)
+		backBtn.Size = UDim2.new(0.48, -3, 1, 0)
+		backBtn.Position = UDim2.new(0.52, 3, 0, 0)
+		backBtn.BackgroundColor3 = Color3.fromRGB(38, 38, 42)
 		backBtn.Text = "Quay lại"
-		backBtn.TextColor3 = Color3.fromRGB(224, 238, 246)
+		backBtn.TextColor3 = Color3.fromRGB(228, 228, 232)
 		backBtn.TextSize = 11
 		backBtn.Font = Enum.Font.GothamBold
-		backBtn.Parent = subRow
-		corner(backBtn, 9)
-		stroke(backBtn, Color3.fromRGB(92, 148, 174), 1, 0.55)
+		backBtn.Parent = actionRow
+		corner(backBtn, 7)
+		stroke(backBtn, Color3.fromRGB(102, 102, 110), 1, 0.5)
 
 		local btnA = Instance.new("TextButton")
-		btnA.Size = UDim2.new(1, 0, 0, 38)
-		btnA.Position = UDim2.fromOffset(0, 38)
-		btnA.BackgroundColor3 = Color3.fromRGB(8, 21, 29)
-		btnA.BackgroundTransparency = 0.15
+		btnA.Size = UDim2.new(1, 0, 0, 32)
+		btnA.Position = UDim2.fromOffset(0, 50)
+		btnA.BackgroundColor3 = Color3.fromRGB(16, 16, 18)
+		btnA.BackgroundTransparency = 0.1
 		btnA.Text = "Chọn người A..."
-		btnA.TextColor3 = Color3.fromRGB(122, 185, 212)
-		btnA.TextSize = 14
+		btnA.TextColor3 = Color3.fromRGB(160, 160, 168)
+		btnA.TextSize = 12
 		btnA.Font = Enum.Font.GothamBold
 		btnA.TextTruncate = Enum.TextTruncate.AtEnd
 		btnA.Parent = body
-		corner(btnA, 11)
-		stroke(btnA, Color3.fromRGB(82, 134, 158), 1, 0.5)
+		corner(btnA, 9)
+		stroke(btnA, Color3.fromRGB(88, 88, 96), 1, 0.45)
 
 		local btnB = Instance.new("TextButton")
-		btnB.Size = UDim2.new(1, 0, 0, 38)
-		btnB.Position = UDim2.fromOffset(0, 82)
-		btnB.BackgroundColor3 = Color3.fromRGB(8, 21, 29)
-		btnB.BackgroundTransparency = 0.15
+		btnB.Size = UDim2.new(1, 0, 0, 32)
+		btnB.Position = UDim2.fromOffset(0, 88)
+		btnB.BackgroundColor3 = Color3.fromRGB(16, 16, 18)
+		btnB.BackgroundTransparency = 0.1
 		btnB.Text = "Chọn người B..."
-		btnB.TextColor3 = Color3.fromRGB(122, 185, 212)
-		btnB.TextSize = 14
+		btnB.TextColor3 = Color3.fromRGB(160, 160, 168)
+		btnB.TextSize = 12
 		btnB.Font = Enum.Font.GothamBold
 		btnB.TextTruncate = Enum.TextTruncate.AtEnd
 		btnB.Parent = body
-		corner(btnB, 11)
-		stroke(btnB, Color3.fromRGB(82, 134, 158), 1, 0.5)
+		corner(btnB, 9)
+		stroke(btnB, Color3.fromRGB(88, 88, 96), 1, 0.45)
 
 		local resultCard = Instance.new("Frame")
-		resultCard.Size = UDim2.new(1, 0, 0, 140)
+		resultCard.Size = UDim2.new(1, 0, 0, 116)
 		resultCard.Position = UDim2.fromOffset(0, 128)
-		resultCard.BackgroundColor3 = Color3.fromRGB(7, 19, 27)
-		resultCard.BackgroundTransparency = 0.25
+		resultCard.BackgroundColor3 = Color3.fromRGB(14, 14, 16)
+		resultCard.BackgroundTransparency = 0.15
 		resultCard.Parent = body
-		corner(resultCard, 16)
-		local resStroke = stroke(resultCard, Color3.fromRGB(92, 142, 168), 1.2, 0.35)
+		corner(resultCard, 12)
+		local resStroke = stroke(resultCard, Color3.fromRGB(90, 90, 96), 1.2, 0.35)
 
 		local dash = Instance.new("Frame")
-		dash.Size = UDim2.fromOffset(36, 3)
-		dash.Position = UDim2.new(0.5, -18, 0, 22)
-		dash.BackgroundColor3 = Color3.fromRGB(145, 206, 232)
+		dash.Size = UDim2.fromOffset(30, 3)
+		dash.Position = UDim2.new(0.5, -15, 0, 18)
+		dash.BackgroundColor3 = Color3.fromRGB(165, 165, 172)
 		dash.BorderSizePixel = 0
 		dash.Parent = resultCard
 		corner(dash, 2)
 
 		local resTitle = Instance.new("TextLabel")
-		resTitle.Size = UDim2.new(1, -16, 0, 30)
-		resTitle.Position = UDim2.fromOffset(8, 42)
+		resTitle.Size = UDim2.new(1, -12, 0, 26)
+		resTitle.Position = UDim2.fromOffset(6, 34)
 		resTitle.BackgroundTransparency = 1
 		resTitle.Text = "Chưa có kết quả"
-		resTitle.TextColor3 = Color3.fromRGB(232, 242, 248)
-		resTitle.TextSize = 17
+		resTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+		resTitle.TextSize = 15
 		resTitle.Font = Enum.Font.GothamBold
+		resTitle.TextTruncate = Enum.TextTruncate.AtEnd
 		resTitle.Parent = resultCard
 
 		local resSub = Instance.new("TextLabel")
-		resSub.Size = UDim2.new(1, -16, 0, 24)
-		resSub.Position = UDim2.fromOffset(8, 78)
+		resSub.Size = UDim2.new(1, -12, 0, 34)
+		resSub.Position = UDim2.fromOffset(6, 66)
 		resSub.BackgroundTransparency = 1
 		resSub.Text = "Chọn đủ người A và B"
-		resSub.TextColor3 = Color3.fromRGB(132, 170, 190)
-		resSub.TextSize = 12
+		resSub.TextColor3 = Color3.fromRGB(162, 162, 170)
+		resSub.TextSize = 11
 		resSub.Font = Enum.Font.GothamMedium
-		resSub.TextTruncate = Enum.TextTruncate.AtEnd
+		resSub.TextWrapped = true
 		resSub.Parent = resultCard
 
 		local drop = Instance.new("ScrollingFrame")
 		drop.Name = "PlayerDropdown"
-		drop.BackgroundColor3 = Color3.fromRGB(9, 25, 35)
+		drop.BackgroundColor3 = Color3.fromRGB(18, 18, 21)
 		drop.BackgroundTransparency = 0.04
 		drop.ScrollBarThickness = 3
 		drop.BorderSizePixel = 0
 		drop.Visible = false
 		drop.ZIndex = 50
 		drop.Parent = panel
-		corner(drop, 11)
-		stroke(drop, Color3.fromRGB(110, 186, 214), 1.3, 0.25)
+		corner(drop, 9)
+		stroke(drop, Color3.fromRGB(110, 110, 118), 1.2, 0.25)
 
 		local dropPad = Instance.new("UIPadding")
 		dropPad.PaddingTop = UDim.new(0, 3)
@@ -2051,7 +2055,6 @@ local function autoSaveConfig()
 end
 
 loadConfig()
-
 -- ===================== 本地化UI库实现 =====================
 local UI = {}
 UI.__index = UI
@@ -5654,580 +5657,6 @@ local function togglePlayerDataUI()
     end
 end
 
--- ===================== GHIM NHÂN VẬT, GHIM TIÊU CỰ MÀN HÌNH & SHIFT LOCK =====================
-local pinCharacterEnabled = false
-local pinCharacterConn = nil
-local savedPinnedCFrame = nil
-local savedWalkSpeed = nil
-local savedJumpPower = nil
-local savedUseJumpPower = nil
-local pinCameraEnabled = false
-local savedCameraCFrame = nil
-local savedCameraFOV = nil
-local savedCameraSubject = nil
-local shiftLockEnabled = false
-local shiftLockRenderConn = nil
-local shiftLockCharConn = nil
-local savedAutoRotate = nil
-local SHIFT_LOCK_OFFSET = Vector3.new(1.75, 0.25, 0)
-local SHIFT_LOCK_DISTANCE = 10
-local hotkeyRConn = nil
-local syncPinPanelButtons = nil
-local pinPanelGui = nil
-local pinPanelEnabled = false
-local CHAR_BIND_NAME = "PinCharacterLock_Bind"
-local CAM_BIND_NAME = "PinCameraLock_Bind"
-local SHIFT_LOCK_BIND_NAME = "CustomShiftLock_Bind"
-
-local function notify(title, text)
-	if type(Message) == "function" then
-		pcall(function()
-			Message(title, text, 2)
-		end)
-	else
-		print("[" .. tostring(title) .. "] " .. tostring(text))
-	end
-end
-
-local function getLocalPlr()
-	return LocalPlayer or Players.LocalPlayer
-end
-
-local function getGuiParent()
-	local parent = nil
-	pcall(function()
-		if gethui then
-			parent = gethui()
-		end
-	end)
-	if not parent then
-		pcall(function()
-			parent = game:GetService("CoreGui")
-		end)
-	end
-	local lp = getLocalPlr()
-	if not parent and lp then
-		parent = lp:FindFirstChildOfClass("PlayerGui") or lp:WaitForChild("PlayerGui", 5)
-	end
-	return parent
-end
-
-local function freezeHumanoidMovement(humanoid)
-	if not humanoid or not humanoid.Parent then return end
-	pcall(function()
-		if savedWalkSpeed == nil then
-			savedWalkSpeed = humanoid.WalkSpeed
-		end
-		if savedUseJumpPower == nil then
-			savedUseJumpPower = humanoid.UseJumpPower
-		end
-		if savedJumpPower == nil then
-			savedJumpPower = humanoid.JumpPower
-		end
-		humanoid.WalkSpeed = 0
-		if humanoid.UseJumpPower then
-			humanoid.JumpPower = 0
-		end
-	end)
-end
-
-local function restoreHumanoidMovement(humanoid)
-	if not humanoid or not humanoid.Parent then return end
-	pcall(function()
-		if savedUseJumpPower ~= nil then
-			humanoid.UseJumpPower = savedUseJumpPower
-		end
-		if savedWalkSpeed ~= nil then
-			humanoid.WalkSpeed = savedWalkSpeed
-		end
-		if savedJumpPower ~= nil then
-			humanoid.JumpPower = savedJumpPower
-		end
-	end)
-end
-
-local function togglePinCharacter(enabled)
-	pcall(function()
-		RunService:UnbindFromRenderStep(CHAR_BIND_NAME)
-	end)
-	if pinCharacterConn then
-		pinCharacterConn:Disconnect()
-		pinCharacterConn = nil
-	end
-	local lp = getLocalPlr()
-	local char = lp and lp.Character
-	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
-	local rootPart = char and char:FindFirstChild("HumanoidRootPart")
-	if enabled then
-		pinCharacterEnabled = true
-		if rootPart then
-			savedPinnedCFrame = rootPart.CFrame
-			pcall(function()
-				rootPart.Anchored = true
-				rootPart.AssemblyLinearVelocity = Vector3.zero
-				rootPart.AssemblyAngularVelocity = Vector3.zero
-			end)
-		end
-		freezeHumanoidMovement(humanoid)
-		pcall(function()
-			RunService:BindToRenderStep(CHAR_BIND_NAME, Enum.RenderPriority.Input.Value + 1, function()
-				if not pinCharacterEnabled then return end
-				local curPlr = getLocalPlr()
-				local c = curPlr and curPlr.Character
-				local hum = c and c:FindFirstChildOfClass("Humanoid")
-				local hrp = c and c:FindFirstChild("HumanoidRootPart")
-				if hrp then
-					if not savedPinnedCFrame then
-						savedPinnedCFrame = hrp.CFrame
-					end
-					pcall(function()
-						hrp.Anchored = true
-						hrp.AssemblyLinearVelocity = Vector3.zero
-						hrp.AssemblyAngularVelocity = Vector3.zero
-						if (hrp.Position - savedPinnedCFrame.Position).Magnitude > 0.01 or hrp.CFrame ~= savedPinnedCFrame then
-							hrp.CFrame = savedPinnedCFrame
-						end
-					end)
-				end
-				freezeHumanoidMovement(hum)
-			end)
-		end)
-		if lp then
-			pinCharacterConn = lp.CharacterAdded:Connect(function(newChar)
-				if not pinCharacterEnabled then return end
-				savedPinnedCFrame = nil
-				savedWalkSpeed = nil
-				savedJumpPower = nil
-				savedUseJumpPower = nil
-				local newHrp = newChar:WaitForChild("HumanoidRootPart", 5)
-				local newHum = newChar:WaitForChild("Humanoid", 5)
-				if newHrp then
-					savedPinnedCFrame = newHrp.CFrame
-					pcall(function()
-						newHrp.Anchored = true
-					end)
-				end
-				freezeHumanoidMovement(newHum)
-			end)
-		end
-		notify("Ghim", "Đã bật ghim nhân vật")
-	else
-		pinCharacterEnabled = false
-		savedPinnedCFrame = nil
-		if rootPart then
-			pcall(function()
-				rootPart.Anchored = false
-				rootPart.AssemblyLinearVelocity = Vector3.zero
-				rootPart.AssemblyAngularVelocity = Vector3.zero
-			end)
-		end
-		restoreHumanoidMovement(humanoid)
-		savedWalkSpeed = nil
-		savedJumpPower = nil
-		savedUseJumpPower = nil
-		notify("Ghim", "Đã tắt ghim nhân vật")
-	end
-	if syncPinPanelButtons then
-		syncPinPanelButtons()
-	end
-end
-
-local function togglePinCamera(enabled)
-	pcall(function()
-		RunService:UnbindFromRenderStep(CAM_BIND_NAME)
-	end)
-	local camera = Workspace.CurrentCamera
-	if enabled then
-		pinCameraEnabled = true
-		if camera then
-			savedCameraCFrame = camera.CFrame
-			savedCameraFOV = camera.FieldOfView
-			savedCameraSubject = camera.CameraSubject
-			pcall(function()
-				camera.CameraType = Enum.CameraType.Scriptable
-				camera.CFrame = savedCameraCFrame
-				camera.FieldOfView = savedCameraFOV
-			end)
-		end
-		pcall(function()
-			RunService:BindToRenderStep(CAM_BIND_NAME, Enum.RenderPriority.Camera.Value + 5, function()
-				if not pinCameraEnabled then return end
-				local cam = Workspace.CurrentCamera
-				if cam and savedCameraCFrame then
-					pcall(function()
-						if cam.CameraType ~= Enum.CameraType.Scriptable then
-							cam.CameraType = Enum.CameraType.Scriptable
-						end
-						cam.CFrame = savedCameraCFrame
-						if savedCameraFOV then
-							cam.FieldOfView = savedCameraFOV
-						end
-					end)
-				end
-			end)
-		end)
-		notify("Ghim màn hình", "Đã bật ghim tiêu cự màn hình")
-	else
-		pinCameraEnabled = false
-		if camera then
-			pcall(function()
-				camera.CameraType = Enum.CameraType.Custom
-				if savedCameraSubject and savedCameraSubject.Parent then
-					camera.CameraSubject = savedCameraSubject
-				else
-					local lp = getLocalPlr()
-					local c = lp and lp.Character
-					local hum = c and c:FindFirstChildOfClass("Humanoid")
-					if hum then
-						camera.CameraSubject = hum
-					end
-				end
-				if savedCameraFOV then
-					camera.FieldOfView = savedCameraFOV
-				end
-			end)
-		end
-		savedCameraCFrame = nil
-		savedCameraFOV = nil
-		savedCameraSubject = nil
-		notify("Ghim màn hình", "Đã tắt ghim tiêu cự màn hình")
-	end
-	if syncPinPanelButtons then
-		syncPinPanelButtons()
-	end
-end
-
-local function applyShiftLockState(c, active)
-	if not c then return end
-	local hum = c:FindFirstChildOfClass("Humanoid")
-	if hum then
-		pcall(function()
-			if active then
-				if savedAutoRotate == nil then
-					savedAutoRotate = hum.AutoRotate
-				end
-				hum.AutoRotate = false
-				hum.CameraOffset = SHIFT_LOCK_OFFSET
-			else
-				hum.CameraOffset = Vector3.zero
-				if savedAutoRotate ~= nil then
-					hum.AutoRotate = savedAutoRotate
-				else
-					hum.AutoRotate = true
-				end
-			end
-		end)
-	end
-end
-
-local function toggleShiftLock(enabled)
-	pcall(function()
-		RunService:UnbindFromRenderStep(SHIFT_LOCK_BIND_NAME)
-	end)
-	if shiftLockRenderConn then
-		shiftLockRenderConn:Disconnect()
-		shiftLockRenderConn = nil
-	end
-	if shiftLockCharConn then
-		shiftLockCharConn:Disconnect()
-		shiftLockCharConn = nil
-	end
-	local lp = getLocalPlr()
-	local c = lp and lp.Character
-	if enabled then
-		shiftLockEnabled = true
-		savedAutoRotate = nil
-		applyShiftLockState(c, true)
-		pcall(function()
-			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
-		end)
-		local function stepShiftLock()
-			if not shiftLockEnabled or pinCameraEnabled then return end
-			local curPlr = getLocalPlr()
-			local curChar = curPlr and curPlr.Character
-			local hrp = curChar and curChar:FindFirstChild("HumanoidRootPart")
-			local hum = curChar and curChar:FindFirstChildOfClass("Humanoid")
-			local cam = Workspace.CurrentCamera
-			if not hrp or not cam then return end
-			pcall(function()
-				UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
-				if hum then
-					hum.AutoRotate = false
-					hum.CameraOffset = SHIFT_LOCK_OFFSET
-				end
-				local lookDir = cam.CFrame.LookVector
-				local flatLook = Vector3.new(lookDir.X, 0, lookDir.Z)
-				if flatLook.Magnitude > 0.001 then
-					flatLook = flatLook.Unit
-					if not pinCharacterEnabled then
-						hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + flatLook)
-					end
-				end
-				if cam.CameraType == Enum.CameraType.Scriptable then
-					local focusPos = hrp.Position + Vector3.new(0, 1.6, 0) + cam.CFrame.RightVector * SHIFT_LOCK_OFFSET.X
-					local camPos = focusPos - lookDir.Unit * SHIFT_LOCK_DISTANCE
-					cam.CFrame = CFrame.lookAt(camPos, focusPos)
-				end
-			end)
-		end
-		local boundOk = pcall(function()
-			RunService:BindToRenderStep(SHIFT_LOCK_BIND_NAME, Enum.RenderPriority.Camera.Value + 2, stepShiftLock)
-		end)
-		if not boundOk then
-			shiftLockRenderConn = RunService.RenderStepped:Connect(stepShiftLock)
-		end
-		if lp then
-			shiftLockCharConn = lp.CharacterAdded:Connect(function(newChar)
-				if not shiftLockEnabled then return end
-				savedAutoRotate = nil
-				newChar:WaitForChild("HumanoidRootPart", 5)
-				newChar:WaitForChild("Humanoid", 5)
-				applyShiftLockState(newChar, true)
-			end)
-		end
-		notify("Shift Lock", "Đã bật Shift Lock")
-	else
-		shiftLockEnabled = false
-		applyShiftLockState(c, false)
-		savedAutoRotate = nil
-		pcall(function()
-			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
-			local cam = Workspace.CurrentCamera
-			if cam and not pinCameraEnabled and cam.CameraType == Enum.CameraType.Scriptable then
-				cam.CameraType = Enum.CameraType.Custom
-			end
-		end)
-		notify("Shift Lock", "Đã tắt Shift Lock")
-	end
-	if syncPinPanelButtons then
-		syncPinPanelButtons()
-	end
-end
-
-local function stopAllPinModesByHotkey()
-	local stoppedAny = false
-	if pinCharacterEnabled then
-		togglePinCharacter(false)
-		stoppedAny = true
-	end
-	if pinCameraEnabled then
-		togglePinCamera(false)
-		stoppedAny = true
-	end
-	if shiftLockEnabled then
-		toggleShiftLock(false)
-		stoppedAny = true
-	end
-	if syncPinPanelButtons then
-		syncPinPanelButtons()
-	end
-	if not stoppedAny then
-		notify("Phím R", "Không có chế độ nào đang bật")
-	end
-end
-
-if hotkeyRConn then
-	hotkeyRConn:Disconnect()
-	hotkeyRConn = nil
-end
-hotkeyRConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if gameProcessed then return end
-	if UserInputService:GetFocusedTextBox() then return end
-	if input.KeyCode == Enum.KeyCode.R then
-		stopAllPinModesByHotkey()
-	end
-end)
-
-local function createPinControlPanel()
-	local parent = getGuiParent()
-	if not parent then return end
-	local oldGui = parent:FindFirstChild("PinControlPanelGui")
-	if oldGui then
-		oldGui:Destroy()
-	end
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "PinControlPanelGui"
-	gui.ResetOnSpawn = false
-	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	gui.DisplayOrder = 950
-	gui.Enabled = false
-	gui.Parent = parent
-	pinPanelGui = gui
-
-	local panel = Instance.new("Frame")
-	panel.Name = "PinPanel"
-	panel.Size = UDim2.new(0, 176, 0, 117)
-	panel.Position = UDim2.new(0, 20, 0.5, -58)
-	panel.BackgroundColor3 = Color3.fromRGB(32, 30, 30)
-	panel.BackgroundTransparency = 0.25
-	panel.BorderSizePixel = 0
-	panel.Parent = gui
-
-	local panelCorner = Instance.new("UICorner")
-	panelCorner.CornerRadius = UDim.new(0, 8)
-	panelCorner.Parent = panel
-
-	local panelStroke = Instance.new("UIStroke")
-	panelStroke.Color = Color3.fromRGB(95, 90, 90)
-	panelStroke.Transparency = 0.35
-	panelStroke.Thickness = 1
-	panelStroke.Parent = panel
-
-	local header = Instance.new("TextButton")
-	header.Name = "DragHeader"
-	header.Size = UDim2.new(1, -34, 0, 22)
-	header.Position = UDim2.new(0, 6, 0, 2)
-	header.BackgroundTransparency = 1
-	header.Text = "Bảng Ghim [R: Dừng]"
-	header.Font = Enum.Font.SourceSansBold
-	header.TextSize = 13
-	header.TextColor3 = Color3.fromRGB(232, 232, 238)
-	header.TextXAlignment = Enum.TextXAlignment.Left
-	header.AutoButtonColor = false
-	header.Parent = panel
-
-	local closeBtn = Instance.new("TextButton")
-	closeBtn.Name = "ClosePanelBtn"
-	closeBtn.Size = UDim2.new(0, 22, 0, 22)
-	closeBtn.Position = UDim2.new(1, -24, 0, 2)
-	closeBtn.BackgroundTransparency = 1
-	closeBtn.Text = "×"
-	closeBtn.Font = Enum.Font.SourceSansBold
-	closeBtn.TextSize = 18
-	closeBtn.TextColor3 = Color3.fromRGB(210, 210, 218)
-	closeBtn.Parent = panel
-
-	do
-		local dragging = false
-		local dragStart = nil
-		local startPos = nil
-		local renderConn = nil
-		local function stopDrag()
-			dragging = false
-			dragStart = nil
-			startPos = nil
-			if renderConn then
-				renderConn:Disconnect()
-				renderConn = nil
-			end
-		end
-		header.InputBegan:Connect(function(input)
-			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-				dragging = true
-				dragStart = Vector2.new(input.Position.X, input.Position.Y)
-				startPos = panel.Position
-				if renderConn then
-					renderConn:Disconnect()
-				end
-				renderConn = RunService.RenderStepped:Connect(function()
-					if not dragging or not dragStart or not startPos or not panel.Parent then
-						stopDrag()
-						return
-					end
-					local delta = UserInputService:GetMouseLocation() - dragStart
-					panel.Position = UDim2.new(
-						startPos.X.Scale,
-						startPos.X.Offset + delta.X,
-						startPos.Y.Scale,
-						startPos.Y.Offset + delta.Y
-					)
-				end)
-				input.Changed:Connect(function()
-					if input.UserInputState == Enum.UserInputState.End then
-						stopDrag()
-					end
-				end)
-			end
-		end)
-		UserInputService.InputEnded:Connect(function(input)
-			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-				if dragging then
-					stopDrag()
-				end
-			end
-		end)
-	end
-
-	local charBtn = Instance.new("TextButton")
-	charBtn.Name = "PinCharBtn"
-	charBtn.Size = UDim2.new(1, -12, 0, 25)
-	charBtn.Position = UDim2.new(0, 6, 0, 26)
-	charBtn.BackgroundColor3 = Color3.fromRGB(48, 46, 46)
-	charBtn.BackgroundTransparency = 0.25
-	charBtn.BorderSizePixel = 0
-	charBtn.Text = "Ghim nhân vật: Tắt"
-	charBtn.Font = Enum.Font.SourceSansBold
-	charBtn.TextSize = 12
-	charBtn.TextColor3 = Color3.fromRGB(232, 232, 238)
-	charBtn.Parent = panel
-
-	local charCorner = Instance.new("UICorner")
-	charCorner.CornerRadius = UDim.new(0, 5)
-	charCorner.Parent = charBtn
-
-	local camBtn = Instance.new("TextButton")
-	camBtn.Name = "PinCamBtn"
-	camBtn.Size = UDim2.new(1, -12, 0, 25)
-	camBtn.Position = UDim2.new(0, 6, 0, 55)
-	camBtn.BackgroundColor3 = Color3.fromRGB(48, 46, 46)
-	camBtn.BackgroundTransparency = 0.25
-	camBtn.BorderSizePixel = 0
-	camBtn.Text = "Ghim tiêu cự: Tắt"
-	camBtn.Font = Enum.Font.SourceSansBold
-	camBtn.TextSize = 12
-	camBtn.TextColor3 = Color3.fromRGB(232, 232, 238)
-	camBtn.Parent = panel
-
-	local camCorner = Instance.new("UICorner")
-	camCorner.CornerRadius = UDim.new(0, 5)
-	camCorner.Parent = camBtn
-
-	local lockBtn = Instance.new("TextButton")
-	lockBtn.Name = "ShiftLockBtn"
-	lockBtn.Size = UDim2.new(1, -12, 0, 25)
-	lockBtn.Position = UDim2.new(0, 6, 0, 84)
-	lockBtn.BackgroundColor3 = Color3.fromRGB(48, 46, 46)
-	lockBtn.BackgroundTransparency = 0.25
-	lockBtn.BorderSizePixel = 0
-	lockBtn.Text = "Shift Lock: Tắt"
-	lockBtn.Font = Enum.Font.SourceSansBold
-	lockBtn.TextSize = 12
-	lockBtn.TextColor3 = Color3.fromRGB(232, 232, 238)
-	lockBtn.Parent = panel
-
-	local lockCorner = Instance.new("UICorner")
-	lockCorner.CornerRadius = UDim.new(0, 5)
-	lockCorner.Parent = lockBtn
-
-	syncPinPanelButtons = function()
-		if not panel or not panel.Parent then return end
-		charBtn.Text = pinCharacterEnabled and "Ghim nhân vật: Bật" or "Ghim nhân vật: Tắt"
-		charBtn.BackgroundColor3 = pinCharacterEnabled and Color3.fromRGB(75, 165, 95) or Color3.fromRGB(48, 46, 46)
-		camBtn.Text = pinCameraEnabled and "Ghim tiêu cự: Bật" or "Ghim tiêu cự: Tắt"
-		camBtn.BackgroundColor3 = pinCameraEnabled and Color3.fromRGB(75, 165, 95) or Color3.fromRGB(48, 46, 46)
-		lockBtn.Text = shiftLockEnabled and "Shift Lock: Bật" or "Shift Lock: Tắt"
-		lockBtn.BackgroundColor3 = shiftLockEnabled and Color3.fromRGB(75, 165, 95) or Color3.fromRGB(48, 46, 46)
-	end
-
-	closeBtn.MouseButton1Click:Connect(function()
-		pinPanelEnabled = false
-		if pinPanelGui then
-			pinPanelGui.Enabled = false
-		end
-	end)
-	charBtn.MouseButton1Click:Connect(function()
-		togglePinCharacter(not pinCharacterEnabled)
-	end)
-	camBtn.MouseButton1Click:Connect(function()
-		togglePinCamera(not pinCameraEnabled)
-	end)
-	lockBtn.MouseButton1Click:Connect(function()
-		toggleShiftLock(not shiftLockEnabled)
-	end)
-	syncPinPanelButtons()
-end
-createPinControlPanel()
-
 
 local gravityLockEnabled = false
 local gravityLockConnection = nil
@@ -7438,8 +6867,8 @@ local espEnabled = false
 local panelVisible = false
 local espConnections = {}
 local playerInfos = {}
-local selectedPlayers = {} -- [UserId] = true/false
-local pinnedOrder = {}     -- [UserId] = số thứ tự ghim lên đầu
+local selectedPlayers = {} 
+local pinnedOrder = {}     
 local pinCounter = 0
 local espUI = nil
 
@@ -9010,35 +8439,588 @@ local function togglePlayerCollision(enabled)
 	end
 end
 
+-- ===================== GHIM NHÂN VẬT =====================
+local pinCharacterEnabled = false
+local pinCharacterConn = nil
+local savedPinnedCFrame = nil
+local savedWalkSpeed = nil
+local savedJumpPower = nil
+local savedUseJumpPower = nil
+local CHAR_BIND_NAME = "PinCharacterLock_Bind"
+
+local function notify(title, text)
+	if type(Message) == "function" then
+		pcall(function()
+			Message(title, text, 2)
+		end)
+	else
+		print("[" .. tostring(title) .. "] " .. tostring(text))
+	end
+end
+
+local function getLocalPlr()
+	return LocalPlayer or Players.LocalPlayer
+end
+
+local function freezeHumanoidMovement(humanoid)
+	if not humanoid or not humanoid.Parent then return end
+	pcall(function()
+		if savedWalkSpeed == nil then
+			savedWalkSpeed = humanoid.WalkSpeed
+		end
+		if savedUseJumpPower == nil then
+			savedUseJumpPower = humanoid.UseJumpPower
+		end
+		if savedJumpPower == nil then
+			savedJumpPower = humanoid.JumpPower
+		end
+		humanoid.WalkSpeed = 0
+		if humanoid.UseJumpPower then
+			humanoid.JumpPower = 0
+		end
+	end)
+end
+
+local function restoreHumanoidMovement(humanoid)
+	if not humanoid or not humanoid.Parent then return end
+	pcall(function()
+		if savedUseJumpPower ~= nil then
+			humanoid.UseJumpPower = savedUseJumpPower
+		end
+		if savedWalkSpeed ~= nil then
+			humanoid.WalkSpeed = savedWalkSpeed
+		end
+		if savedJumpPower ~= nil then
+			humanoid.JumpPower = savedJumpPower
+		end
+	end)
+end
+
+local function togglePinCharacter(enabled)
+	pcall(function()
+		RunService:UnbindFromRenderStep(CHAR_BIND_NAME)
+	end)
+	if pinCharacterConn then
+		pinCharacterConn:Disconnect()
+		pinCharacterConn = nil
+	end
+
+	local lp = getLocalPlr()
+	local char = lp and lp.Character
+	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+	local rootPart = char and char:FindFirstChild("HumanoidRootPart")
+
+	if enabled then
+		pinCharacterEnabled = true
+		if rootPart then
+			savedPinnedCFrame = rootPart.CFrame
+			pcall(function()
+				rootPart.Anchored = true
+				rootPart.AssemblyLinearVelocity = Vector3.zero
+				rootPart.AssemblyAngularVelocity = Vector3.zero
+			end)
+		end
+		freezeHumanoidMovement(humanoid)
+
+		pcall(function()
+			RunService:BindToRenderStep(CHAR_BIND_NAME, Enum.RenderPriority.Input.Value + 1, function()
+				if not pinCharacterEnabled then return end
+				local curPlr = getLocalPlr()
+				local c = curPlr and curPlr.Character
+				local hum = c and c:FindFirstChildOfClass("Humanoid")
+				local hrp = c and c:FindFirstChild("HumanoidRootPart")
+				if hrp then
+					if not savedPinnedCFrame then
+						savedPinnedCFrame = hrp.CFrame
+					end
+					pcall(function()
+						hrp.Anchored = true
+						hrp.AssemblyLinearVelocity = Vector3.zero
+						hrp.AssemblyAngularVelocity = Vector3.zero
+						if (hrp.Position - savedPinnedCFrame.Position).Magnitude > 0.01 or hrp.CFrame ~= savedPinnedCFrame then
+							hrp.CFrame = savedPinnedCFrame
+						end
+					end)
+				end
+				freezeHumanoidMovement(hum)
+			end)
+		end)
+
+		if lp then
+			pinCharacterConn = lp.CharacterAdded:Connect(function(newChar)
+				if not pinCharacterEnabled then return end
+				savedPinnedCFrame = nil
+				savedWalkSpeed = nil
+				savedJumpPower = nil
+				savedUseJumpPower = nil
+				local newHrp = newChar:WaitForChild("HumanoidRootPart", 5)
+				local newHum = newChar:WaitForChild("Humanoid", 5)
+				if newHrp then
+					savedPinnedCFrame = newHrp.CFrame
+					pcall(function()
+						newHrp.Anchored = true
+					end)
+				end
+				freezeHumanoidMovement(newHum)
+			end)
+		end
+
+		notify("Ghim", "Đã bật ghim nhân vật")
+	else
+		pinCharacterEnabled = false
+		savedPinnedCFrame = nil
+		if rootPart then
+			pcall(function()
+				rootPart.Anchored = false
+				rootPart.AssemblyLinearVelocity = Vector3.zero
+				rootPart.AssemblyAngularVelocity = Vector3.zero
+			end)
+		end
+		restoreHumanoidMovement(humanoid)
+		savedWalkSpeed = nil
+		savedJumpPower = nil
+		savedUseJumpPower = nil
+		notify("Ghim", "Đã tắt ghim nhân vật")
+	end
+end
+
+-- ===================== SHIFT LOCK =====================
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local shiftLockEnabled = false
+local shiftLockRenderConn = nil
+local shiftLockCharConn = nil
+local hotkeyRConn = nil
+local savedAutoRotate = nil
+local SHIFT_LOCK_OFFSET = Vector3.zero
+local SHIFT_LOCK_BIND_NAME = "CustomShiftLock_Bind"
+local shiftLockToggleInstance = nil
+local isSyncingShiftLockUI = false
+local lastToggleTick = 0
+
+local function notify(title, text)
+	if type(Message) == "function" then
+		pcall(function()
+			Message(title, text, 2)
+		end)
+	else
+		print("[" .. tostring(title) .. "] " .. tostring(text))
+	end
+end
+
+local function getLocalPlr()
+	return LocalPlayer or Players.LocalPlayer
+end
+
+local function applyShiftLockState(char, active)
+	if not char then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		pcall(function()
+			if active then
+				if savedAutoRotate == nil then
+					savedAutoRotate = hum.AutoRotate
+				end
+				hum.AutoRotate = false
+				hum.CameraOffset = SHIFT_LOCK_OFFSET
+			else
+				hum.CameraOffset = Vector3.zero
+				if savedAutoRotate ~= nil then
+					hum.AutoRotate = savedAutoRotate
+				else
+					hum.AutoRotate = true
+				end
+			end
+		end)
+	end
+end
+
+local function syncShiftLockToggleUI(enabled)
+	if not shiftLockToggleInstance then return end
+	isSyncingShiftLockUI = true
+	pcall(function()
+		if typeof(shiftLockToggleInstance) == "Instance" and shiftLockToggleInstance:IsA("GuiButton") then
+			shiftLockToggleInstance.Text = enabled and "Shift Lock: Bật" or "Shift Lock: Tắt"
+		elseif type(shiftLockToggleInstance) == "table" and type(shiftLockToggleInstance.Set) == "function" then
+			shiftLockToggleInstance:Set(enabled)
+		end
+	end)
+	isSyncingShiftLockUI = false
+end
+
+local function cleanupShiftLockBindings()
+	pcall(function()
+		RunService:UnbindFromRenderStep(SHIFT_LOCK_BIND_NAME)
+	end)
+	if shiftLockRenderConn then
+		shiftLockRenderConn:Disconnect()
+		shiftLockRenderConn = nil
+	end
+	if shiftLockCharConn then
+		shiftLockCharConn:Disconnect()
+		shiftLockCharConn = nil
+	end
+end
+
+local function centerCameraOnFocus(cam, focusPos)
+	local lookVec = cam.CFrame.LookVector
+	if lookVec.Magnitude < 0.001 then return end
+	lookVec = lookVec.Unit
+
+	local dist = (focusPos - cam.CFrame.Position).Magnitude
+	if dist < 0.5 then
+		dist = 8
+	end
+
+	-- Triệt độ lệch ngang để trục tiêu cự đi thẳng qua nhân vật
+	local centeredPos = focusPos - lookVec * dist
+	cam.CFrame = CFrame.lookAt(centeredPos, focusPos)
+end
+
+local function toggleShiftLock(enabled)
+	local now = os.clock()
+	if now - lastToggleTick < 0.08 then
+		return
+	end
+	lastToggleTick = now
+
+	cleanupShiftLockBindings()
+
+	local lp = getLocalPlr()
+	local char = lp and lp.Character
+
+	if enabled then
+		shiftLockEnabled = true
+		savedAutoRotate = nil
+		applyShiftLockState(char, false)
+		applyShiftLockState(char, true)
+
+		pcall(function()
+			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+		end)
+
+		local function stepShiftLock()
+			if not shiftLockEnabled then return end
+			local curPlr = getLocalPlr()
+			local curChar = curPlr and curPlr.Character
+			local hrp = curChar and curChar:FindFirstChild("HumanoidRootPart")
+			local hum = curChar and curChar:FindFirstChildOfClass("Humanoid")
+			local cam = Workspace.CurrentCamera
+			if not hrp or not cam then return end
+
+			pcall(function()
+				if UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
+					UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+				end
+				if hum then
+					hum.AutoRotate = false
+					if hum.CameraOffset ~= SHIFT_LOCK_OFFSET then
+						hum.CameraOffset = SHIFT_LOCK_OFFSET
+					end
+				end
+
+				local focusPos = hrp.Position + Vector3.new(0, 1.5, 0)
+				if cam.CameraType ~= Enum.CameraType.Scriptable then
+					centerCameraOnFocus(cam, focusPos)
+				end
+
+				local lookDir = cam.CFrame.LookVector
+				local flatLook = Vector3.new(lookDir.X, 0, lookDir.Z)
+				if flatLook.Magnitude > 0.001 then
+					flatLook = flatLook.Unit
+					hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + flatLook)
+				end
+			end)
+		end
+
+		local boundOk = pcall(function()
+			RunService:BindToRenderStep(SHIFT_LOCK_BIND_NAME, Enum.RenderPriority.Camera.Value + 10, stepShiftLock)
+		end)
+		if not boundOk then
+			shiftLockRenderConn = RunService.RenderStepped:Connect(stepShiftLock)
+		end
+
+		if lp then
+			shiftLockCharConn = lp.CharacterAdded:Connect(function(newChar)
+				if not shiftLockEnabled then return end
+				savedAutoRotate = nil
+				newChar:WaitForChild("HumanoidRootPart", 5)
+				newChar:WaitForChild("Humanoid", 5)
+				applyShiftLockState(newChar, true)
+			end)
+		end
+
+		notify("Shift Lock", "Đã bật Shift Lock")
+	else
+		shiftLockEnabled = false
+		applyShiftLockState(char, false)
+		savedAutoRotate = nil
+
+		pcall(function()
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		end)
+
+		notify("Shift Lock", "Đã tắt Shift Lock")
+	end
+
+	if type(config) == "table" then
+		config.shiftLockEnabled = shiftLockEnabled
+		if type(autoSaveConfig) == "function" then
+			pcall(autoSaveConfig)
+		end
+	end
+	syncShiftLockToggleUI(shiftLockEnabled)
+end
+
+if hotkeyRConn then
+	hotkeyRConn:Disconnect()
+	hotkeyRConn = nil
+end
+hotkeyRConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then return end
+	if not UserInputService.KeyboardEnabled then return end
+	if UserInputService:GetFocusedTextBox() then return end
+	if input.KeyCode == Enum.KeyCode.R then
+		toggleShiftLock(not shiftLockEnabled)
+	end
+end)
+local ragdollActive = false
+local ragdollMoveConn = nil
+local ragdollJumpConn = nil
+local ragdollCharConn = nil
+local savedWalkSpeed = nil
+local savedJumpPower = nil
+local savedJumpHeight = nil
+local savedUseJumpPower = nil
+local savedAutoRotate = nil
+
+local function disconnectRagdollLoops()
+	if ragdollMoveConn then
+		ragdollMoveConn:Disconnect()
+		ragdollMoveConn = nil
+	end
+	if ragdollJumpConn then
+		ragdollJumpConn:Disconnect()
+		ragdollJumpConn = nil
+	end
+	if ragdollCharConn then
+		ragdollCharConn:Disconnect()
+		ragdollCharConn = nil
+	end
+end
+
+local function restoreHumanoidState(hum)
+	if not hum or not hum.Parent then return end
+	pcall(function()
+		hum.PlatformStand = false
+		hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+		hum:SetStateEnabled(Enum.HumanoidStateType.Freefall, true)
+		if savedAutoRotate ~= nil then
+			hum.AutoRotate = savedAutoRotate
+		else
+			hum.AutoRotate = true
+		end
+		if savedUseJumpPower ~= nil then
+			hum.UseJumpPower = savedUseJumpPower
+		end
+		if savedWalkSpeed ~= nil then
+			hum.WalkSpeed = savedWalkSpeed
+		end
+		if savedJumpHeight ~= nil then
+			hum.JumpHeight = savedJumpHeight
+		end
+		if savedJumpPower ~= nil then
+			hum.JumpPower = savedJumpPower
+		end
+	end)
+	savedWalkSpeed = nil
+	savedJumpPower = nil
+	savedJumpHeight = nil
+	savedUseJumpPower = nil
+	savedAutoRotate = nil
+end
+
+local function bindCharacterRagdollMove(char)
+	local RunService = game:GetService("RunService")
+	local UserInputService = game:GetService("UserInputService")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+
+	if ragdollMoveConn then
+		ragdollMoveConn:Disconnect()
+		ragdollMoveConn = nil
+	end
+	if ragdollJumpConn then
+		ragdollJumpConn:Disconnect()
+		ragdollJumpConn = nil
+	end
+
+	local lastJumpTick = 0
+	local function triggerJump(hrp, curHum)
+		local now = os.clock()
+		if now - lastJumpTick < 0.25 then return end
+		lastJumpTick = now
+		local jumpVel = (savedJumpPower and savedJumpPower > 0) and savedJumpPower or 50
+		pcall(function()
+			curHum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+			curHum.Jump = true
+			curHum:ChangeState(Enum.HumanoidStateType.Jumping)
+			hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, jumpVel, hrp.AssemblyLinearVelocity.Z)
+		end)
+	end
+
+	ragdollJumpConn = UserInputService.JumpRequest:Connect(function()
+		if not ragdollActive then return end
+		local curChar = LocalPlayer.Character
+		local curHum = curChar and curChar:FindFirstChildOfClass("Humanoid")
+		local hrp = curChar and curChar:FindFirstChild("HumanoidRootPart")
+		if curHum and hrp then
+			triggerJump(hrp, curHum)
+		end
+	end)
+
+	ragdollMoveConn = RunService.Heartbeat:Connect(function()
+		if not ragdollActive then return end
+		local curChar = LocalPlayer.Character
+		local curHum = curChar and curChar:FindFirstChildOfClass("Humanoid")
+		local hrp = curChar and curChar:FindFirstChild("HumanoidRootPart")
+		if not (curHum and hrp) then return end
+
+		pcall(function()
+			curHum.PlatformStand = false
+			curHum.AutoRotate = true
+			curHum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+			curHum:SetStateEnabled(Enum.HumanoidStateType.Freefall, true)
+
+			if savedWalkSpeed and curHum.WalkSpeed <= 0 then
+				curHum.WalkSpeed = savedWalkSpeed
+			end
+			if curHum.UseJumpPower and savedJumpPower and curHum.JumpPower <= 0 then
+				curHum.JumpPower = savedJumpPower
+			elseif (not curHum.UseJumpPower) and savedJumpHeight and curHum.JumpHeight <= 0 then
+				curHum.JumpHeight = savedJumpHeight
+			end
+
+			local moveDir = curHum.MoveDirection
+			local curVel = hrp.AssemblyLinearVelocity
+			local velY = curVel.Y
+
+			if curHum.Jump then
+				local jumpVel = (savedJumpPower and savedJumpPower > 0) and savedJumpPower or 50
+				velY = math.max(velY, jumpVel)
+			end
+
+			if moveDir.Magnitude > 0.05 then
+				local speed = (savedWalkSpeed and savedWalkSpeed > 0) and savedWalkSpeed or 16
+				local desiredVel = moveDir.Unit * speed
+				hrp.AssemblyLinearVelocity = Vector3.new(desiredVel.X, velY, desiredVel.Z)
+			elseif velY ~= curVel.Y then
+				hrp.AssemblyLinearVelocity = Vector3.new(curVel.X, velY, curVel.Z)
+			end
+		end)
+	end)
+end
+
+local function setRagdollMove(enabled)
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local ragdollRE = Events:FindFirstChild("Ragdoll")
+	local unRagdollRE = Events:FindFirstChild("unRagdoll")
+
+	if enabled then
+		if not (ragdollRE and char and hum) then
+			if type(Message) == "function" then
+				Message("Ragdoll", "Remote hoặc nhân vật không dùng được", 2)
+			end
+			return
+		end
+
+		ragdollActive = true
+		savedWalkSpeed = hum.WalkSpeed
+		savedJumpPower = hum.JumpPower
+		savedJumpHeight = hum.JumpHeight
+		savedUseJumpPower = hum.UseJumpPower
+		savedAutoRotate = hum.AutoRotate
+
+		pcall(function()
+			ragdollRE:FireServer()
+		end)
+
+		bindCharacterRagdollMove(char)
+
+		if ragdollCharConn then
+			ragdollCharConn:Disconnect()
+		end
+		ragdollCharConn = LocalPlayer.CharacterAdded:Connect(function(newChar)
+			if not ragdollActive then return end
+			local newHum = newChar:WaitForChild("Humanoid", 5)
+			if newHum then
+				savedWalkSpeed = newHum.WalkSpeed
+				savedJumpPower = newHum.JumpPower
+				savedJumpHeight = newHum.JumpHeight
+				savedUseJumpPower = newHum.UseJumpPower
+				savedAutoRotate = newHum.AutoRotate
+			end
+			pcall(function()
+				ragdollRE:FireServer()
+			end)
+			bindCharacterRagdollMove(newChar)
+		end)
+
+		if type(Message) == "function" then
+			Message("Ragdoll", "Đã bật Ragdoll (di chuyển & nhảy bình thường)", 2)
+		end
+	else
+		ragdollActive = false
+		disconnectRagdollLoops()
+
+		if char and hum then
+			if unRagdollRE then
+				pcall(function()
+					unRagdollRE:FireServer(char)
+				end)
+			end
+			restoreHumanoidState(hum)
+			pcall(function()
+				hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+			end)
+		end
+
+		if type(Message) == "function" then
+			Message("Ragdoll", "Đã trở về trạng thái ban đầu", 2)
+		end
+	end
+end
+
+
 -- 人物子菜单
 local figureSection = mainUI:NewSection("Nhân vật")
-figureSection:CreateToggle("Ghim", function(enabled)
-    if type(config) == "table" then
-        config.pinPanelEnabled = enabled
-        if type(autoSaveConfig) == "function" then
-            pcall(autoSaveConfig)
-        end
-    end
-    if enabled then
-        if not pinPanelGui or not pinPanelGui.Parent then
-            if type(createPinControlPanel) == "function" then
-                createPinControlPanel()
-            end
-        end
-        if pinPanelGui then
-            pinPanelGui.Enabled = true
-        end
-        if type(syncPinPanelButtons) == "function" then
-            syncPinPanelButtons()
-        end
-    else
-        if pinPanelGui then
-            pinPanelGui.Enabled = false
-        end
-    end
+
+figureSection:CreateButton("Ragdoll", function()
+	setRagdollMove(not ragdollActive)
 end)
 
-figureSection:CreateToggle("Bỏ neo", function(enabled)
+
+shiftLockToggleInstance = figureSection:CreateToggle("Shift Lock", function(enabled)
+	if isSyncingShiftLockUI then return end
+	toggleShiftLock(enabled)
+end)
+
+figureSection:CreateToggle("Ghim", function(enabled)
+	if type(config) == "table" then
+		config.pinCharacterEnabled = enabled
+		if type(autoSaveConfig) == "function" then
+			pcall(autoSaveConfig)
+		end
+	end
+	togglePinCharacter(enabled)
+end)
+
+
+figureSection:CreateToggle("Trượt", function(enabled)
     keepUnanchor = enabled
     config.keepUnanchor = enabled
     autoSaveConfig()
@@ -9068,9 +9050,12 @@ figureSection:CreateToggle("Chống Rơi", function(enabled)
     end
 end)
 
-safeToggleInstance = figureSection:CreateToggle("Map", function(enabled)
-	if enabled == platformEnabled then return end
-	setSafePlatformEnabled(enabled)
+
+figureSection:CreateButton("Animation", function()
+    local mod = ((getgenv and getgenv()) or _G).CopyAnimModule
+    if mod and type(mod.Toggle) == "function" then
+        pcall(mod.Toggle)
+    end
 end)
 
 figureSection:CreateToggle("Speed", function(_)
@@ -9101,14 +9086,14 @@ figureSection:CreateToggle("Kill", function(_)
     ToggleMiaoShaUI()
 end)
 
-figureSection:CreateToggle("ESP", function(_)
-    ToggleESP()
+figureSection:CreateButton("Hold", function()
+    ToggleGrabUI()
     for _, btn in ipairs(figureSection.Buttons) do
-        if btn.Name == "ToggleBtn_ESP" then
+        if btn.Name == "ToggleBtn_Hold" then
             local stateLabel = btn:FindFirstChildOfClass("TextLabel")
             if stateLabel then
-                stateLabel.Text = espEnabled and "ESP: ON" or "ESP"
-                stateLabel.BackgroundColor3 = espEnabled and Color3.fromRGB(165, 50, 50) or Color3.fromRGB(60, 60, 70)
+                stateLabel.Text = "Hold"
+                stateLabel.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
             end
             break
         end
@@ -9408,7 +9393,7 @@ end
 end
 if type(Message) == "function" then
 pcall(function()
-Message("Tạo nền", "Đã ghim tại Y = -4000", 2)
+Message("Tạo nền", "Đã dịch chuyển", 2)
 end)
 end
 end
@@ -9496,10 +9481,7 @@ local function toggleInfinitePlatform(forceState)
 		end
 	end
 end
---====Hệ thống Animation===
--- ============================================================
--- MODULE ĐỘC LẬP: COPY ANIM (ẨN MẶC ĐỊNH + NÚT X KHÔNG HỦY BẢNG)
--- ============================================================
+--==========================Hệ thống Animation==================
 task.spawn(function()
     local _Players = game:GetService("Players")
     local _CoreGui = game:GetService("CoreGui")
@@ -9520,7 +9502,7 @@ task.spawn(function()
     end
 
     -- 1. DANH SÁCH ANIMATION CÓ SẴN
-local _PRESET_ANIM_SETS = {
+    local _PRESET_ANIM_SETS = {
         {
             Name = "Gói hoạt hình cô gái anime dễ thương và tinh nghịch",
             Ids = {
@@ -10972,7 +10954,7 @@ local _PRESET_ANIM_SETS = {
         { Key = "swim",  Label = "Bơi",      Folder = "swim"  },
     }
 
-    -- 2. KHỞI TẠO GUI RIÊNG BIỆT
+    -- 2. KHỞI TẠO GUI RIÊNG BIỆT (TÔNG XÁM/ĐEN, BORDER-RADIUS = 0)
     local _guiParent = _CoreGui
     local _okCore = pcall(function()
         local test = Instance.new("Folder")
@@ -10995,43 +10977,41 @@ local _PRESET_ANIM_SETS = {
     local _pill = Instance.new("TextButton")
     _pill.Size = UDim2.new(0, 78, 0, 32)
     _pill.Position = UDim2.new(0, 18, 0.5, 28)
-    _pill.BackgroundColor3 = Color3.fromRGB(10, 22, 30)
-    _pill.BackgroundTransparency = 0.2
+    _pill.BackgroundColor3 = Color3.fromRGB(20, 20, 22)
+    _pill.BackgroundTransparency = 0.1
     _pill.BorderSizePixel = 0
     _pill.Text = "Anim"
-    _pill.TextColor3 = Color3.fromRGB(230, 248, 255)
+    _pill.TextColor3 = Color3.fromRGB(235, 235, 240)
     _pill.Font = Enum.Font.GothamBold
     _pill.TextSize = 13
     _pill.Active = true
     _pill.Draggable = true
     _pill.Visible = false -- Ẩn mặc định
     _pill.Parent = _screenGui
-    Instance.new("UICorner", _pill).CornerRadius = UDim.new(0, 8)
     local _pillStroke = Instance.new("UIStroke", _pill)
-    _pillStroke.Color = Color3.fromRGB(78, 138, 162)
-    _pillStroke.Thickness = 2
+    _pillStroke.Color = Color3.fromRGB(95, 95, 102)
+    _pillStroke.Thickness = 1.5
 
     local _mainFrame = Instance.new("Frame")
     _mainFrame.Size = UDim2.new(0, 270, 0, 232)
     _mainFrame.Position = UDim2.new(0.5, -135, 0.5, -116)
-    _mainFrame.BackgroundColor3 = Color3.fromRGB(10, 22, 30)
-    _mainFrame.BackgroundTransparency = 0.22
+    _mainFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 20)
+    _mainFrame.BackgroundTransparency = 0.08
     _mainFrame.BorderSizePixel = 0
     _mainFrame.Active = true
     _mainFrame.Draggable = true
     _mainFrame.Visible = false -- Ẩn mặc định
     _mainFrame.Parent = _screenGui
-    Instance.new("UICorner", _mainFrame).CornerRadius = UDim.new(0, 12)
     local _mainStroke = Instance.new("UIStroke", _mainFrame)
-    _mainStroke.Color = Color3.fromRGB(78, 138, 162)
-    _mainStroke.Thickness = 2
+    _mainStroke.Color = Color3.fromRGB(92, 92, 98)
+    _mainStroke.Thickness = 1.5
 
     local _title = Instance.new("TextLabel")
     _title.Size = UDim2.new(1, -80, 0, 28)
     _title.Position = UDim2.new(0, 14, 0, 6)
     _title.BackgroundTransparency = 1
-    _title.Text = "COPY ANIM"
-    _title.TextColor3 = Color3.fromRGB(210, 240, 250)
+    _title.Text = "Animation"
+    _title.TextColor3 = Color3.fromRGB(238, 238, 242)
     _title.Font = Enum.Font.GothamBold
     _title.TextSize = 14
     _title.TextXAlignment = Enum.TextXAlignment.Left
@@ -11040,26 +11020,24 @@ local _PRESET_ANIM_SETS = {
     local _minBtn = Instance.new("TextButton")
     _minBtn.Size = UDim2.new(0, 24, 0, 22)
     _minBtn.Position = UDim2.new(1, -62, 0, 9)
-    _minBtn.BackgroundColor3 = Color3.fromRGB(24, 46, 58)
+    _minBtn.BackgroundColor3 = Color3.fromRGB(44, 44, 48)
     _minBtn.BorderSizePixel = 0
     _minBtn.Text = "–"
-    _minBtn.TextColor3 = Color3.fromRGB(220, 245, 255)
+    _minBtn.TextColor3 = Color3.fromRGB(230, 230, 235)
     _minBtn.Font = Enum.Font.GothamBold
     _minBtn.TextSize = 14
     _minBtn.Parent = _mainFrame
-    Instance.new("UICorner", _minBtn).CornerRadius = UDim.new(0, 6)
 
     local _closeBtn = Instance.new("TextButton")
     _closeBtn.Size = UDim2.new(0, 24, 0, 22)
     _closeBtn.Position = UDim2.new(1, -34, 0, 9)
-    _closeBtn.BackgroundColor3 = Color3.fromRGB(175, 45, 55)
+    _closeBtn.BackgroundColor3 = Color3.fromRGB(115, 38, 44)
     _closeBtn.BorderSizePixel = 0
     _closeBtn.Text = "X"
-    _closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    _closeBtn.TextColor3 = Color3.fromRGB(245, 245, 248)
     _closeBtn.Font = Enum.Font.GothamBold
     _closeBtn.TextSize = 12
     _closeBtn.Parent = _mainFrame
-    Instance.new("UICorner", _closeBtn).CornerRadius = UDim.new(0, 6)
 
     -- 3. NỘI DUNG CHÍNH
     local _animPage = Instance.new("Frame")
@@ -11069,11 +11047,11 @@ local _PRESET_ANIM_SETS = {
     _animPage.Parent = _mainFrame
 
     local _animStatus = Instance.new("TextLabel")
-    _animStatus.Size = UDim2.new(1, -52, 0, 18)
+    _animStatus.Size = UDim2.new(1, -62, 0, 18)
     _animStatus.Position = UDim2.new(0, 2, 0, 0)
     _animStatus.BackgroundTransparency = 1
     _animStatus.Text = "Chọn người chơi hoặc [Danh Sách]..."
-    _animStatus.TextColor3 = Color3.fromRGB(165, 210, 225)
+    _animStatus.TextColor3 = Color3.fromRGB(175, 175, 182)
     _animStatus.Font = Enum.Font.Gotham
     _animStatus.TextSize = 11
     _animStatus.TextXAlignment = Enum.TextXAlignment.Left
@@ -11081,68 +11059,43 @@ local _PRESET_ANIM_SETS = {
     _animStatus.Parent = _animPage
 
     local _presetBtn = Instance.new("TextButton")
-    _presetBtn.Size = UDim2.new(0, 46, 0, 18)
-    _presetBtn.Position = UDim2.new(1, -46, 0, 0)
-    _presetBtn.BackgroundColor3 = Color3.fromRGB(40, 105, 130)
+    _presetBtn.Size = UDim2.new(0, 56, 0, 18)
+    _presetBtn.Position = UDim2.new(1, -56, 0, 0)
+    _presetBtn.BackgroundColor3 = Color3.fromRGB(58, 58, 64)
     _presetBtn.BorderSizePixel = 0
     _presetBtn.Text = "Danh sách"
-    _presetBtn.TextColor3 = Color3.fromRGB(240, 250, 255)
+    _presetBtn.TextColor3 = Color3.fromRGB(240, 240, 245)
     _presetBtn.Font = Enum.Font.GothamBold
     _presetBtn.TextSize = 10
     _presetBtn.Parent = _animPage
-    Instance.new("UICorner", _presetBtn).CornerRadius = UDim.new(0, 5)
 
     local _animTargetBtn = Instance.new("TextButton")
-    _animTargetBtn.Size = UDim2.new(0.46, 0, 0, 24)
+    _animTargetBtn.Size = UDim2.new(1, 0, 0, 24)
     _animTargetBtn.Position = UDim2.new(0, 0, 0, 20)
-    _animTargetBtn.BackgroundColor3 = Color3.fromRGB(16, 30, 38)
+    _animTargetBtn.BackgroundColor3 = Color3.fromRGB(28, 28, 31)
     _animTargetBtn.BorderSizePixel = 0
     _animTargetBtn.Text = "Chọn người..."
-    _animTargetBtn.TextColor3 = Color3.fromRGB(200, 230, 245)
+    _animTargetBtn.TextColor3 = Color3.fromRGB(215, 215, 222)
     _animTargetBtn.Font = Enum.Font.GothamBold
     _animTargetBtn.TextSize = 11
     _animTargetBtn.TextTruncate = Enum.TextTruncate.AtEnd
     _animTargetBtn.Parent = _animPage
-    Instance.new("UICorner", _animTargetBtn).CornerRadius = UDim.new(0, 6)
-    Instance.new("UIStroke", _animTargetBtn).Color = Color3.fromRGB(70, 120, 140)
-
-    local _fetchBtn = Instance.new("TextButton")
-    _fetchBtn.Size = UDim2.new(0.25, 0, 0, 24)
-    _fetchBtn.Position = UDim2.new(0.48, 0, 0, 20)
-    _fetchBtn.BackgroundColor3 = Color3.fromRGB(34, 88, 122)
-    _fetchBtn.BorderSizePixel = 0
-    _fetchBtn.Text = "Lấy ID"
-    _fetchBtn.TextColor3 = Color3.fromRGB(240, 248, 255)
-    _fetchBtn.Font = Enum.Font.GothamBold
-    _fetchBtn.TextSize = 10
-    _fetchBtn.Parent = _animPage
-    Instance.new("UICorner", _fetchBtn).CornerRadius = UDim.new(0, 6)
-
-    local _exportAllBtn = Instance.new("TextButton")
-    _exportAllBtn.Size = UDim2.new(0.25, 0, 0, 24)
-    _exportAllBtn.Position = UDim2.new(0.75, 0, 0, 20)
-    _exportAllBtn.BackgroundColor3 = Color3.fromRGB(115, 78, 165)
-    _exportAllBtn.BorderSizePixel = 0
-    _exportAllBtn.Text = "Xuất ID"
-    _exportAllBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    _exportAllBtn.Font = Enum.Font.GothamBold
-    _exportAllBtn.TextSize = 10
-    _exportAllBtn.Parent = _animPage
-    Instance.new("UICorner", _exportAllBtn).CornerRadius = UDim.new(0, 6)
+    local _targetStroke = Instance.new("UIStroke", _animTargetBtn)
+    _targetStroke.Color = Color3.fromRGB(82, 82, 88)
+    _targetStroke.Thickness = 1
 
     local _catScroll = Instance.new("ScrollingFrame")
     _catScroll.Size = UDim2.new(1, 0, 0, 102)
     _catScroll.Position = UDim2.new(0, 0, 0, 48)
-    _catScroll.BackgroundColor3 = Color3.fromRGB(8, 16, 22)
-    _catScroll.BackgroundTransparency = 0.2
+    _catScroll.BackgroundColor3 = Color3.fromRGB(12, 12, 14)
+    _catScroll.BackgroundTransparency = 0.15
     _catScroll.BorderSizePixel = 0
     _catScroll.ScrollBarThickness = 5
     _catScroll.ScrollingDirection = Enum.ScrollingDirection.Y
-    _catScroll.ScrollBarImageColor3 = Color3.fromRGB(95, 165, 190)
+    _catScroll.ScrollBarImageColor3 = Color3.fromRGB(115, 115, 122)
     _catScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
     _catScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
     _catScroll.Parent = _animPage
-    Instance.new("UICorner", _catScroll).CornerRadius = UDim.new(0, 6)
     Instance.new("UIListLayout", _catScroll).Padding = UDim.new(0, 3)
     local _catPad = Instance.new("UIPadding", _catScroll)
     _catPad.PaddingTop = UDim.new(0, 4)
@@ -11153,44 +11106,43 @@ local _PRESET_ANIM_SETS = {
     local _applyBtn = Instance.new("TextButton")
     _applyBtn.Size = UDim2.new(0.60, 0, 0, 26)
     _applyBtn.Position = UDim2.new(0, 0, 0, 154)
-    _applyBtn.BackgroundColor3 = Color3.fromRGB(36, 130, 88)
+    _applyBtn.BackgroundColor3 = Color3.fromRGB(68, 68, 74)
     _applyBtn.BorderSizePixel = 0
-    _applyBtn.Text = "Áp dụng mục có [X]"
-    _applyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    _applyBtn.Text = "Áp dụng"
+    _applyBtn.TextColor3 = Color3.fromRGB(245, 245, 248)
     _applyBtn.Font = Enum.Font.GothamBold
     _applyBtn.TextSize = 11
     _applyBtn.Parent = _animPage
-    Instance.new("UICorner", _applyBtn).CornerRadius = UDim.new(0, 6)
 
     local _resetAnimBtn = Instance.new("TextButton")
     _resetAnimBtn.Size = UDim2.new(0.38, 0, 0, 26)
     _resetAnimBtn.Position = UDim2.new(0.62, 0, 0, 154)
-    _resetAnimBtn.BackgroundColor3 = Color3.fromRGB(165, 60, 70)
+    _resetAnimBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 44)
     _resetAnimBtn.BorderSizePixel = 0
     _resetAnimBtn.Text = "Gốc"
-    _resetAnimBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    _resetAnimBtn.TextColor3 = Color3.fromRGB(230, 230, 235)
     _resetAnimBtn.Font = Enum.Font.GothamBold
     _resetAnimBtn.TextSize = 11
     _resetAnimBtn.Parent = _animPage
-    Instance.new("UICorner", _resetAnimBtn).CornerRadius = UDim.new(0, 6)
 
     -- Dropdown chọn người chơi
     local _animDropdown = Instance.new("ScrollingFrame")
     _animDropdown.Size = UDim2.new(1, 0, 0, 130)
     _animDropdown.Position = UDim2.new(0, 0, 0, 48)
-    _animDropdown.BackgroundColor3 = Color3.fromRGB(10, 20, 28)
+    _animDropdown.BackgroundColor3 = Color3.fromRGB(16, 16, 18)
     _animDropdown.BackgroundTransparency = 0.04
     _animDropdown.BorderSizePixel = 0
     _animDropdown.ScrollBarThickness = 5
     _animDropdown.ScrollingDirection = Enum.ScrollingDirection.Y
-    _animDropdown.ScrollBarImageColor3 = Color3.fromRGB(95, 165, 190)
+    _animDropdown.ScrollBarImageColor3 = Color3.fromRGB(115, 115, 122)
     _animDropdown.CanvasSize = UDim2.new(0, 0, 0, 0)
     _animDropdown.AutomaticCanvasSize = Enum.AutomaticSize.Y
     _animDropdown.ZIndex = 12
     _animDropdown.Visible = false
     _animDropdown.Parent = _animPage
-    Instance.new("UICorner", _animDropdown).CornerRadius = UDim.new(0, 8)
-    Instance.new("UIStroke", _animDropdown).Color = Color3.fromRGB(95, 165, 190)
+    local _adStroke = Instance.new("UIStroke", _animDropdown)
+    _adStroke.Color = Color3.fromRGB(98, 98, 104)
+    _adStroke.Thickness = 1
     Instance.new("UIListLayout", _animDropdown).Padding = UDim.new(0, 3)
     local _adPad = Instance.new("UIPadding", _animDropdown)
     _adPad.PaddingTop = UDim.new(0, 5)
@@ -11202,21 +11154,22 @@ local _PRESET_ANIM_SETS = {
     local _presetPanel = Instance.new("Frame")
     _presetPanel.Size = UDim2.new(1, 0, 0, 158)
     _presetPanel.Position = UDim2.new(0, 0, 0, 22)
-    _presetPanel.BackgroundColor3 = Color3.fromRGB(10, 20, 28)
+    _presetPanel.BackgroundColor3 = Color3.fromRGB(16, 16, 18)
     _presetPanel.BackgroundTransparency = 0.03
     _presetPanel.BorderSizePixel = 0
     _presetPanel.ZIndex = 15
     _presetPanel.Visible = false
     _presetPanel.Parent = _animPage
-    Instance.new("UICorner", _presetPanel).CornerRadius = UDim.new(0, 8)
-    Instance.new("UIStroke", _presetPanel).Color = Color3.fromRGB(95, 190, 220)
+    local _presetStroke = Instance.new("UIStroke", _presetPanel)
+    _presetStroke.Color = Color3.fromRGB(102, 102, 108)
+    _presetStroke.Thickness = 1
 
     local _presetTitle = Instance.new("TextLabel")
     _presetTitle.Size = UDim2.new(1, -50, 0, 22)
     _presetTitle.Position = UDim2.new(0, 8, 0, 4)
     _presetTitle.BackgroundTransparency = 1
     _presetTitle.Text = "Bộ Animation có sẵn"
-    _presetTitle.TextColor3 = Color3.fromRGB(220, 245, 255)
+    _presetTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
     _presetTitle.Font = Enum.Font.GothamBold
     _presetTitle.TextSize = 11
     _presetTitle.TextXAlignment = Enum.TextXAlignment.Left
@@ -11226,15 +11179,14 @@ local _PRESET_ANIM_SETS = {
     local _presetCloseBtn = Instance.new("TextButton")
     _presetCloseBtn.Size = UDim2.new(0, 38, 0, 18)
     _presetCloseBtn.Position = UDim2.new(1, -44, 0, 6)
-    _presetCloseBtn.BackgroundColor3 = Color3.fromRGB(175, 50, 60)
+    _presetCloseBtn.BackgroundColor3 = Color3.fromRGB(115, 38, 44)
     _presetCloseBtn.BorderSizePixel = 0
     _presetCloseBtn.Text = "Đóng"
-    _presetCloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    _presetCloseBtn.TextColor3 = Color3.fromRGB(245, 245, 248)
     _presetCloseBtn.Font = Enum.Font.GothamBold
     _presetCloseBtn.TextSize = 10
     _presetCloseBtn.ZIndex = 16
     _presetCloseBtn.Parent = _presetPanel
-    Instance.new("UICorner", _presetCloseBtn).CornerRadius = UDim.new(0, 4)
 
     local _presetScroll = Instance.new("ScrollingFrame")
     _presetScroll.Size = UDim2.new(1, -12, 1, -34)
@@ -11243,7 +11195,7 @@ local _PRESET_ANIM_SETS = {
     _presetScroll.BorderSizePixel = 0
     _presetScroll.ScrollBarThickness = 5
     _presetScroll.ScrollingDirection = Enum.ScrollingDirection.Y
-    _presetScroll.ScrollBarImageColor3 = Color3.fromRGB(95, 165, 190)
+    _presetScroll.ScrollBarImageColor3 = Color3.fromRGB(115, 115, 122)
     _presetScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
     _presetScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
     _presetScroll.ZIndex = 16
@@ -11321,13 +11273,13 @@ local _PRESET_ANIM_SETS = {
             if _rowCheckLabels[cat.Key] then
                 _rowCheckLabels[cat.Key].Text = isOn and "X" or ""
                 _rowCheckLabels[cat.Key].BackgroundColor3 = isOn
-                    and Color3.fromRGB(36, 130, 88) or Color3.fromRGB(16, 32, 42)
+                    and Color3.fromRGB(115, 115, 122) or Color3.fromRGB(26, 26, 29)
             end
         end
         if _allCheckLabel then
             _allCheckLabel.Text = allChecked and "X" or ""
             _allCheckLabel.BackgroundColor3 = allChecked
-                and Color3.fromRGB(36, 130, 88) or Color3.fromRGB(16, 32, 42)
+                and Color3.fromRGB(115, 115, 122) or Color3.fromRGB(26, 26, 29)
         end
     end
 
@@ -11382,25 +11334,6 @@ local _PRESET_ANIM_SETS = {
         _animStatus.Text = "Đã khôi phục toàn bộ gốc!"
     end
 
-    local function _exportFullSetIds()
-        local setName = (_animTarget and _animTarget.DisplayName) or "Bộ Anim"
-        local lines = { "{", string.format('    Name = "%s",', setName), "    Ids = {" }
-        for _, cat in ipairs(_ANIM_CATEGORIES) do
-            table.insert(lines, string.format('        %-5s = "%s",', cat.Key, _capturedIds[cat.Key] or ""))
-        end
-        table.insert(lines, "    }")
-        table.insert(lines, "},")
-        local output = table.concat(lines, "\n")
-        if setclipboard then
-            pcall(setclipboard, output)
-            _animStatus.Text = "Đã copy nguyên bộ ID!"
-            _notify("Xuất ID", "Đã copy bộ ID (" .. setName .. ")!", 3)
-        else
-            print("\n=== EXPORT ANIM SET (" .. setName .. ") ===\n" .. output)
-            _animStatus.Text = "Đã in ra Console (F9)!"
-        end
-    end
-
     local function _buildPresetList()
         for _, child in ipairs(_presetScroll:GetChildren()) do
             if child:IsA("TextButton") then child:Destroy() end
@@ -11426,17 +11359,16 @@ local _PRESET_ANIM_SETS = {
         for idx, preset in ipairs(_PRESET_ANIM_SETS) do
             local btn = Instance.new("TextButton")
             btn.Size = UDim2.new(1, 0, 0, 28)
-            btn.BackgroundColor3 = Color3.fromRGB(22, 46, 58)
+            btn.BackgroundColor3 = Color3.fromRGB(34, 34, 38)
             btn.BorderSizePixel = 0
             btn.Text = preset.Name
-            btn.TextColor3 = Color3.fromRGB(235, 248, 255)
+            btn.TextColor3 = Color3.fromRGB(235, 235, 240)
             btn.Font = Enum.Font.GothamBold
             btn.TextSize = 11
             btn.TextXAlignment = Enum.TextXAlignment.Left
             btn.LayoutOrder = idx
             btn.ZIndex = 17
             btn.Parent = _presetScroll
-            Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
             Instance.new("UIPadding", btn).PaddingLeft = UDim.new(0, 8)
 
             btn.MouseButton1Click:Connect(function()
@@ -11460,31 +11392,29 @@ local _PRESET_ANIM_SETS = {
     local function _createRow(order, labelText, idText, isAllRow, catKey)
         local row = Instance.new("TextButton")
         row.Size = UDim2.new(1, 0, 0, 22)
-        row.BackgroundColor3 = isAllRow and Color3.fromRGB(26, 54, 68) or Color3.fromRGB(18, 36, 46)
+        row.BackgroundColor3 = isAllRow and Color3.fromRGB(42, 42, 46) or Color3.fromRGB(28, 28, 31)
         row.BorderSizePixel = 0
         row.Text = ""
         row.LayoutOrder = order
         row.Parent = _catScroll
-        Instance.new("UICorner", row).CornerRadius = UDim.new(0, 5)
 
         local check = Instance.new("TextLabel")
         check.Size = UDim2.new(0, 18, 0, 18)
         check.Position = UDim2.new(0, 3, 0.5, -9)
-        check.BackgroundColor3 = Color3.fromRGB(16, 32, 42)
+        check.BackgroundColor3 = Color3.fromRGB(26, 26, 29)
         check.BorderSizePixel = 0
         check.Text = ""
-        check.TextColor3 = Color3.fromRGB(255, 255, 255)
+        check.TextColor3 = Color3.fromRGB(245, 245, 248)
         check.Font = Enum.Font.GothamBold
         check.TextSize = 11
         check.Parent = row
-        Instance.new("UICorner", check).CornerRadius = UDim.new(0, 4)
 
         local nameLbl = Instance.new("TextLabel")
         nameLbl.Size = UDim2.new(0, 74, 1, 0)
         nameLbl.Position = UDim2.new(0, 26, 0, 0)
         nameLbl.BackgroundTransparency = 1
         nameLbl.Text = labelText
-        nameLbl.TextColor3 = Color3.fromRGB(235, 248, 255)
+        nameLbl.TextColor3 = Color3.fromRGB(235, 235, 240)
         nameLbl.Font = isAllRow and Enum.Font.GothamBold or Enum.Font.Gotham
         nameLbl.TextSize = 11
         nameLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -11495,7 +11425,7 @@ local _PRESET_ANIM_SETS = {
         idLbl.Position = UDim2.new(0, 100, 0, 0)
         idLbl.BackgroundTransparency = 1
         idLbl.Text = idText
-        idLbl.TextColor3 = Color3.fromRGB(150, 195, 215)
+        idLbl.TextColor3 = Color3.fromRGB(165, 165, 172)
         idLbl.Font = Enum.Font.Gotham
         idLbl.TextSize = 10
         idLbl.TextXAlignment = Enum.TextXAlignment.Right
@@ -11544,22 +11474,21 @@ local _PRESET_ANIM_SETS = {
                 order = order + 1
                 local item = Instance.new("TextButton")
                 item.Size = UDim2.new(1, 0, 0, 26)
-                item.BackgroundColor3 = Color3.fromRGB(22, 42, 54)
+                item.BackgroundColor3 = Color3.fromRGB(34, 34, 38)
                 item.BorderSizePixel = 0
                 item.Text = plr.DisplayName
-                item.TextColor3 = Color3.fromRGB(235, 248, 255)
+                item.TextColor3 = Color3.fromRGB(235, 235, 240)
                 item.Font = Enum.Font.Gotham
                 item.TextSize = 11
                 item.TextXAlignment = Enum.TextXAlignment.Left
                 item.LayoutOrder = order
                 item.ZIndex = 13
                 item.Parent = _animDropdown
-                Instance.new("UICorner", item).CornerRadius = UDim.new(0, 5)
                 Instance.new("UIPadding", item).PaddingLeft = UDim.new(0, 8)
                 item.MouseButton1Click:Connect(function()
                     _animTarget = plr
                     _animTargetBtn.Text = plr.DisplayName
-                    _animTargetBtn.TextColor3 = Color3.fromRGB(235, 248, 255)
+                    _animTargetBtn.TextColor3 = Color3.fromRGB(235, 235, 240)
                     _animDropdown.Visible = false
                     _captureFromTarget(plr)
                 end)
@@ -11568,15 +11497,6 @@ local _PRESET_ANIM_SETS = {
         _animDropdown.Visible = true
     end)
 
-    _fetchBtn.MouseButton1Click:Connect(function()
-        if not _animTarget or not _animTarget.Parent then
-            _animStatus.Text = "Hãy chọn người chơi trước!"
-            return
-        end
-        _captureFromTarget(_animTarget)
-    end)
-
-    _exportAllBtn.MouseButton1Click:Connect(_exportFullSetIds)
     _applyBtn.MouseButton1Click:Connect(_applySelectedAnimations)
     _resetAnimBtn.MouseButton1Click:Connect(_restoreOriginalAnims)
     _presetBtn.MouseButton1Click:Connect(function()
@@ -11615,15 +11535,111 @@ local _PRESET_ANIM_SETS = {
     }
 end)
 
+local function hopToRandomServer()
+	local TeleportService = game:GetService("TeleportService")
+	local HttpService = game:GetService("HttpService")
+	local Players = game:GetService("Players")
+	local localPlayer = LocalPlayer or Players.LocalPlayer
+	local placeId = game.PlaceId
+
+	if not localPlayer or not placeId or placeId <= 0 then
+		return
+	end
+
+	local function notifyHop(msg)
+		if type(Message) == "function" then
+			pcall(function()
+				Message("Server Hop", msg, 2)
+			end)
+		end
+	end
+
+	local function fallbackTeleport()
+		local ok = pcall(function()
+			TeleportService:Teleport(placeId, localPlayer)
+		end)
+		if not ok then
+			notify("Không thể chuyển server")
+		end
+	end
+
+	local requestFn = (type(http_request) == "function" and http_request)
+		or (type(request) == "function" and request)
+		or (syn and type(syn.request) == "function" and syn.request)
+
+	if not requestFn then
+		notify("Đang chuyển sang server mới...")
+		fallbackTeleport()
+		return
+	end
+
+	local candidates = {}
+	local cursor = ""
+
+	for _ = 1, 4 do
+		local url = string.format(
+			"https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100%s",
+			placeId,
+			cursor ~= "" and ("&cursor=" .. HttpService:UrlEncode(cursor)) or ""
+		)
+
+		local okReq, res = pcall(function()
+			return requestFn({ Url = url, Method = "GET" })
+		end)
+		if not okReq or not res or not res.Body then
+			break
+		end
+
+		local okDecode, data = pcall(function()
+			return HttpService:JSONDecode(res.Body)
+		end)
+		if not okDecode or type(data) ~= "table" or type(data.data) ~= "table" then
+			break
+		end
+
+		for _, srv in ipairs(data.data) do
+			local id = srv.id
+			local playing = tonumber(srv.playing) or 0
+			local maxPlayers = tonumber(srv.maxPlayers) or 0
+			if id and id ~= "" and id ~= game.JobId and maxPlayers > 0 and playing < maxPlayers then
+				table.insert(candidates, id)
+			end
+		end
+
+		if type(data.nextPageCursor) == "string" and data.nextPageCursor ~= "" then
+			cursor = data.nextPageCursor
+		else
+			break
+		end
+	end
+
+	if #candidates > 0 then
+		local chosenJobId = candidates[math.random(1, #candidates)]
+		notify("Đang vào server ngẫu nhiên...")
+		local okTeleport = pcall(function()
+			TeleportService:TeleportToPlaceInstance(placeId, chosenJobId, localPlayer)
+		end)
+		if not okTeleport then
+			fallbackTeleport()
+		end
+	else
+		notify("Không tìm thấy server trống khác, đang thử lại...")
+		fallbackTeleport()
+	end
+end
+
+
 
 -- 其他子菜单
 local otherSection = mainUI:NewSection("Khác")
 
-otherSection:CreateButton("Animation", function()
-    local mod = ((getgenv and getgenv()) or _G).CopyAnimModule
-    if mod and type(mod.Toggle) == "function" then
-        pcall(mod.Toggle)
-    end
+otherSection:CreateButton("Đổi Sever", function()
+	hopToRandomServer()
+end)
+
+
+safeToggleInstance = otherSection:CreateButton("Map", function()
+	setSafePlatformEnabled(not platformEnabled)
 end)
 
 otherSection:CreateButton("Check", function()
@@ -11871,14 +11887,14 @@ local function ToggleGrabUI()
     end
 end
 
-otherSection:CreateToggle("Hold", function(_)
-    ToggleGrabUI()
+otherSection:CreateButton("ESP", function()
+    ToggleESP()
     for _, btn in ipairs(otherSection.Buttons) do
-        if btn.Name == "ToggleBtn_Hold" then
+        if btn.Name == "ToggleBtn_ESP" then
             local stateLabel = btn:FindFirstChildOfClass("TextLabel")
             if stateLabel then
-                stateLabel.Text = "Hold"
-                stateLabel.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
+                stateLabel.Text = espEnabled and "ESP: ON" or "ESP"
+                stateLabel.BackgroundColor3 = espEnabled and Color3.fromRGB(165, 50, 50) or Color3.fromRGB(60, 60, 70)
             end
             break
         end
